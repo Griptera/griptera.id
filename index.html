@@ -8,14 +8,16 @@
   <!-- JSZip untuk membangun arsip OpenXML (.xlsx) dengan grafik native Excel secara offline -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
-    /* Default: Mode Terang (Light Mode - Putih Bersih Tanpa Nuansa Biru) */
+    /* Default: Mode Terang (Light Mode - Putih & Zinc Netral Tanpa Nuansa Biru) */
     :root {
-      --bg-main: #f4f4f5;
-      --bg-card: #ffffff;
-      --bg-elevated: #f4f4f5;
+      --bg-outer: #f4f4f5;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f4f4f5;
       --border: #e4e4e7;
+      --border-strong: #d4d4d8;
       --text-primary: #09090b;
       --text-secondary: #52525b;
+      --text-muted: #71717a;
       --gauge-track: #e4e4e7;
       --bar-empty: #d4d4d8;
       --accent-yellow: #eab308;
@@ -23,23 +25,26 @@
       --status-safe: #10b981;
       --status-warn: #f59e0b;
       --status-danger: #ef4444;
-      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
     }
 
     /* Otomatis Mengikuti Mode Gelap Perangkat (Dark Mode - Carbon Black Tanpa Nuansa Biru) */
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg-main: #09090b;
-        --bg-card: #121214;
-        --bg-elevated: #1c1c1f;
+        --bg-outer: #09090b;
+        --bg-surface: #121214;
+        --bg-subtle: #18181b;
         --border: #27272a;
+        --border-strong: #3f3f46;
         --text-primary: #fafafa;
         --text-secondary: #a1a1aa;
+        --text-muted: #71717a;
         --gauge-track: #27272a;
         --bar-empty: #27272a;
         --accent-yellow: #facc15;
         --accent-yellow-text: #09090b;
-        --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        --status-safe: #10b981;
+        --status-warn: #f59e0b;
+        --status-danger: #ef4444;
       }
     }
 
@@ -47,38 +52,60 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-variant-numeric: tabular-nums;
+      -webkit-tap-highlight-color: transparent;
     }
 
     body {
-      background-color: var(--bg-main);
+      background-color: var(--bg-outer);
       color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.45;
+      min-height: 100vh;
       display: flex;
       justify-content: center;
-      min-height: 100vh;
-      padding: 16px 14px 36px;
-      transition: background-color 0.25s ease, color 0.25s ease;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
-    .container {
+    .mono {
+      font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Frame Instrumen Utama: Full-bleed di mobile, presisi di desktop */
+    .instrument-shell {
       width: 100%;
-      max-width: 450px;
+      max-width: 480px;
+      background-color: var(--bg-surface);
+      min-height: 100vh;
       display: flex;
       flex-direction: column;
-      gap: 14px;
     }
 
-    /* Header */
+    @media (min-width: 500px) {
+      body {
+        padding: 20px 16px;
+      }
+      .instrument-shell {
+        min-height: auto;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+    }
+
+    /* 1. Top Header Bar */
     .topbar {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 15px 18px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      box-shadow: var(--card-shadow);
+      gap: 12px;
+    }
+
+    .brand-group {
+      min-width: 0;
     }
 
     .brand-title {
@@ -87,215 +114,294 @@
       gap: 8px;
     }
 
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
+    .brand-mark {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
       background-color: var(--accent-yellow);
-      box-shadow: 0 0 8px rgba(234, 179, 8, 0.6);
+      flex-shrink: 0;
     }
 
     .brand-title h1 {
-      font-size: 1.12rem;
+      font-size: 1.05rem;
       font-weight: 800;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .brand-std {
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
     }
 
     .brand-sub {
       font-size: 0.72rem;
       color: var(--text-secondary);
-      margin-top: 3px;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .zone-pill {
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 0.7rem;
+    .zone-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 0.68rem;
       font-weight: 800;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.06em;
       border: 1px solid var(--status-safe);
-      background-color: rgba(16, 185, 129, 0.12);
+      background-color: rgba(16, 185, 129, 0.1);
       color: var(--status-safe);
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
-    /* Card */
-    .card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      box-shadow: var(--card-shadow);
+    .zone-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: currentColor;
     }
 
-    /* Circular Gauge */
-    .gauge-section {
+    /* 2. Hero Telemetry & Circular Gauge Section */
+    .telemetry-section {
+      padding: 18px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-kicker {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .gauge-stage {
       display: flex;
       flex-direction: column;
       align-items: center;
+      padding: 4px 0 18px;
     }
 
     .gauge-wrap {
       position: relative;
-      width: 196px;
-      height: 196px;
+      width: 204px;
+      height: 204px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .gauge-svg {
+      width: 204px;
+      height: 204px;
+      overflow: visible;
+    }
+
+    .gauge-ticks line {
+      stroke: var(--border-strong);
+      stroke-width: 1.25;
+      stroke-linecap: round;
+    }
+
+    .gauge-rings {
       transform: rotate(-90deg);
-      width: 196px;
-      height: 196px;
+      transform-origin: 100px 100px;
     }
 
     .gauge-bg {
       fill: none;
       stroke: var(--gauge-track);
-      stroke-width: 14;
+      stroke-width: 11;
     }
 
     .gauge-progress {
       fill: none;
       stroke: var(--status-safe);
-      stroke-width: 14;
+      stroke-width: 11;
       stroke-linecap: round;
-      stroke-dasharray: 502.65;
-      stroke-dashoffset: 502.65;
-      transition: stroke-dashoffset 0.6s ease, stroke 0.4s ease;
+      stroke-dasharray: 515.22;
+      stroke-dashoffset: 515.22;
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
     }
 
     .gauge-center {
       position: absolute;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
 
     .gauge-center small {
-      display: block;
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       color: var(--text-secondary);
       text-transform: uppercase;
-      letter-spacing: 0.6px;
+      letter-spacing: 0.08em;
       font-weight: 700;
     }
 
     .gauge-center strong {
-      display: block;
-      font-size: 2.35rem;
+      font-size: 2.85rem;
       font-weight: 800;
-      line-height: 1.1;
-      margin: 2px 0;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      margin: 4px 0 3px;
     }
 
     .gauge-center span {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       color: var(--text-secondary);
       font-weight: 600;
     }
 
-    /* 3 Mini Metrics */
-    .metrics-trio {
+    /* Strip 3 Metrik Utama: Garis sekat presisi tanpa kotak bertumpuk */
+    .metrics-strip {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      width: 100%;
-      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background-color: var(--bg-subtle);
+      margin: 0 -20px;
     }
 
-    .mini-box {
-      background-color: var(--bg-elevated);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 8px;
+    .metric-cell {
+      padding: 12px 10px;
       text-align: center;
+      border-right: 1px solid var(--border);
     }
 
-    .mini-box small {
+    .metric-cell:last-child {
+      border-right: none;
+    }
+
+    .metric-cell small {
       display: block;
       font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
       color: var(--text-secondary);
-      margin-bottom: 3px;
+      margin-bottom: 4px;
     }
 
-    .mini-box strong {
-      font-size: 0.86rem;
+    .metric-cell strong {
+      display: block;
+      font-size: 0.96rem;
       font-weight: 800;
-    }
-
-    .advice-banner {
-      width: 100%;
-      margin-top: 14px;
-      padding: 11px 12px;
-      border-radius: 12px;
-      font-size: 0.76rem;
-      line-height: 1.45;
-      background-color: var(--bg-elevated);
-      border-left: 4px solid var(--status-safe);
+      letter-spacing: -0.01em;
       color: var(--text-primary);
     }
 
-    /* Tabs */
+    /* Rekomendasi Tindakan K3 */
+    .advice-strip {
+      margin-top: 16px;
+      padding: 11px 14px;
+      background-color: var(--bg-subtle);
+      border-left: 3px solid var(--status-safe);
+      border-radius: 0 4px 4px 0;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+
+    /* 3. Architectural Period Tabs */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 4px;
-      gap: 4px;
-      box-shadow: var(--card-shadow);
+      border-bottom: 1px solid var(--border);
+      background-color: var(--bg-surface);
     }
 
     .tab {
+      position: relative;
       background: transparent;
       border: none;
       color: var(--text-secondary);
-      padding: 10px 8px;
-      border-radius: 10px;
+      min-height: 46px;
+      padding: 12px 8px;
       font-size: 0.82rem;
-      font-weight: 700;
+      font-weight: 600;
+      letter-spacing: 0.01em;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .tab:hover {
+      color: var(--text-primary);
     }
 
     .tab.active {
-      background-color: var(--accent-yellow);
-      color: var(--accent-yellow-text);
+      color: var(--text-primary);
+      font-weight: 800;
     }
 
-    /* Chart */
-    .chart-header {
+    .tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 3px;
+      background-color: var(--accent-yellow);
+    }
+
+    /* 4. Bar Chart Section */
+    .chart-section {
+      padding: 18px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 16px;
     }
 
-    .chart-header h2 {
+    .section-header h2,
+    .section-header h3 {
       font-size: 0.88rem;
       font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
     }
 
-    .chart-unit {
-      font-size: 0.7rem;
-      color: var(--text-secondary);
-      background-color: var(--bg-elevated);
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 6px;
+    .unit-tag {
+      font-size: 0.68rem;
       font-weight: 600;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 3px;
+      white-space: nowrap;
     }
 
     .chart-area {
       position: relative;
-      height: 170px;
+      height: 178px;
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
       gap: 8px;
-      padding-top: 22px;
-      border-bottom: 1px solid var(--border);
+      padding-top: 24px;
+      border-bottom: 1px solid var(--border-strong);
     }
 
     .threshold-line {
@@ -303,34 +409,39 @@
       left: 0;
       right: 0;
       pointer-events: none;
+      z-index: 2;
     }
 
     .nab-line {
-      bottom: 83.3%;
-      border-top: 1px dashed rgba(239, 68, 68, 0.8);
+      bottom: 83.33%;
+      border-top: 1px dashed rgba(239, 68, 68, 0.85);
     }
 
     .nab-line span {
       position: absolute;
       right: 0;
-      top: -15px;
+      top: -16px;
       font-size: 0.62rem;
-      color: var(--status-danger);
       font-weight: 700;
+      color: var(--status-danger);
+      background-color: var(--bg-surface);
+      padding: 0 4px;
     }
 
     .eav-line {
-      bottom: 41.6%;
-      border-top: 1px dashed rgba(245, 158, 11, 0.75);
+      bottom: 41.67%;
+      border-top: 1px dashed rgba(245, 158, 11, 0.85);
     }
 
     .eav-line span {
       position: absolute;
       right: 0;
-      top: -14px;
+      top: -16px;
       font-size: 0.62rem;
-      color: var(--status-warn);
       font-weight: 700;
+      color: var(--status-warn);
+      background-color: var(--bg-surface);
+      padding: 0 4px;
     }
 
     .bar-group {
@@ -340,6 +451,7 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
+      position: relative;
       z-index: 1;
     }
 
@@ -352,210 +464,275 @@
 
     .bar-stick {
       width: 100%;
-      max-width: 34px;
-      border-radius: 6px 6px 0 0;
-      transition: height 0.4s ease;
+      max-width: 32px;
+      border-radius: 3px 3px 0 0;
+      transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .bar-label {
-      font-size: 0.66rem;
+      font-size: 0.65rem;
+      font-weight: 600;
       color: var(--text-secondary);
-      margin-top: 6px;
+      margin-top: 7px;
       text-align: center;
+      white-space: nowrap;
     }
 
-    /* Timeline Logs */
-    .log-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
+    /* 5. Chronological Exposure Ledger (Zero Box-in-Box) */
+    .log-section {
+      padding: 18px 20px 8px;
     }
 
-    .log-header h3 {
-      font-size: 0.88rem;
-      font-weight: 700;
-    }
-
-    .log-header span {
-      font-size: 0.7rem;
-      color: var(--text-secondary);
+    .log-meta-label {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
     }
 
     .log-list {
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      border-top: 1px solid var(--border);
     }
 
     .log-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background-color: var(--bg-elevated);
+      gap: 12px;
+      padding: 13px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .log-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .log-index {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
       border: 1px solid var(--border);
-      padding: 11px 13px;
-      border-radius: 12px;
+      border-radius: 3px;
+      padding: 2px 5px;
+      margin-top: 1px;
+      flex-shrink: 0;
     }
 
     .log-time-range {
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--text-primary);
+      letter-spacing: -0.01em;
     }
 
     .log-duration {
-      font-size: 0.72rem;
+      font-size: 0.74rem;
       color: var(--text-secondary);
-      margin-top: 3px;
+      margin-top: 2px;
     }
 
     .log-metrics {
       text-align: right;
+      flex-shrink: 0;
     }
 
     .log-ahv {
-      font-size: 0.88rem;
+      font-size: 0.92rem;
       font-weight: 800;
+      letter-spacing: -0.01em;
     }
 
     .log-tag {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 0.64rem;
       font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 6px;
-      margin-top: 3px;
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
+      letter-spacing: 0.04em;
+      margin-top: 2px;
     }
 
-    /* Excel Export Button */
+    .log-tag-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+
+    /* 6. Export CTA & Footer */
+    .action-section {
+      padding: 16px 20px 24px;
+      margin-top: auto;
+    }
+
     .btn-export {
       width: 100%;
+      min-height: 48px;
       background-color: var(--accent-yellow);
       color: var(--accent-yellow-text);
-      border: none;
-      border-radius: 14px;
-      padding: 15px;
-      font-size: 0.9rem;
+      border: 1px solid rgba(9, 9, 11, 0.12);
+      border-radius: 6px;
+      padding: 13px 16px;
+      font-size: 0.88rem;
       font-weight: 800;
+      letter-spacing: 0.01em;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      box-shadow: 0 4px 14px rgba(234, 179, 8, 0.25);
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      gap: 9px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-export:hover {
+      opacity: 0.93;
     }
 
     .btn-export:active {
-      transform: scale(0.98);
+      transform: scale(0.99);
     }
 
     .btn-export:disabled {
-      opacity: 0.65;
+      opacity: 0.6;
       cursor: wait;
     }
 
     .footer {
+      margin-top: 14px;
       text-align: center;
-      font-size: 0.7rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
     }
   </style>
 </head>
 <body>
-  <div class="container">
+  <main class="instrument-shell">
     <!-- Topbar -->
     <header class="topbar">
-      <div>
+      <div class="brand-group">
         <div class="brand-title">
-          <div class="brand-dot"></div>
+          <span class="brand-mark" aria-hidden="true"></span>
           <h1>GRIPTERA-001</h1>
+          <span class="brand-std mono">ISO 5349-1</span>
         </div>
         <div class="brand-sub" id="syncTime">Memuat sinkronisasi kalender...</div>
       </div>
-      <div class="zone-pill" id="zoneBadge">ZONA AMAN</div>
+      <div class="zone-badge" id="zoneBadge">
+        <span class="zone-dot" aria-hidden="true"></span>
+        <span id="zoneBadgeText">ZONA AMAN</span>
+      </div>
     </header>
 
-    <!-- Hero Circular Gauge Card -->
-    <section class="card gauge-section">
-      <div class="gauge-wrap">
-        <svg class="gauge-svg" viewBox="0 0 180 180">
-          <circle class="gauge-bg" cx="90" cy="90" r="80"></circle>
-          <circle class="gauge-progress" id="gaugeRing" cx="90" cy="90" r="80"></circle>
-        </svg>
-        <div class="gauge-center">
-          <small>Akumulasi A(8)</small>
-          <strong id="heroA8">0.00</strong>
-          <span>m/s² (NAB 5.0)</span>
+    <!-- Primary Telemetry & Circular Gauge -->
+    <section class="telemetry-section" aria-label="Ringkasan Paparan Getaran">
+      <div class="section-kicker">
+        <span>Dosimeter Getaran Tangan-Lengan</span>
+        <span class="mono">SHIFT 8 JAM</span>
+      </div>
+
+      <div class="gauge-stage">
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" viewBox="0 0 200 200" aria-hidden="true">
+            <!-- Skala kalibrasi presisi 12 titik -->
+            <g class="gauge-ticks">
+              <line x1="100" y1="6" x2="100" y2="11"></line>
+              <line x1="147" y1="18.6" x2="144.5" y2="22.9"></line>
+              <line x1="181.4" y1="53" x2="177.1" y2="55.5"></line>
+              <line x1="194" y1="100" x2="189" y2="100"></line>
+              <line x1="181.4" y1="147" x2="177.1" y2="144.5"></line>
+              <line x1="147" y1="181.4" x2="144.5" y2="177.1"></line>
+              <line x1="100" y1="194" x2="100" y2="189"></line>
+              <line x1="53" y1="181.4" x2="55.5" y2="177.1"></line>
+              <line x1="18.6" y1="147" x2="22.9" y2="144.5"></line>
+              <line x1="6" y1="100" x2="11" y2="100"></line>
+              <line x1="18.6" y1="53" x2="22.9" y2="55.5"></line>
+              <line x1="53" y1="18.6" x2="55.5" y2="22.9"></line>
+            </g>
+            <g class="gauge-rings">
+              <circle class="gauge-bg" cx="100" cy="100" r="82"></circle>
+              <circle class="gauge-progress" id="gaugeRing" cx="100" cy="100" r="82"></circle>
+            </g>
+          </svg>
+          <div class="gauge-center">
+            <small>Akumulasi A(8)</small>
+            <strong id="heroA8">0.00</strong>
+            <span class="mono">m/s² · NAB 5.0</span>
+          </div>
         </div>
       </div>
 
-      <div class="metrics-trio">
-        <div class="mini-box">
+      <div class="metrics-strip">
+        <div class="metric-cell">
           <small>Dosis Harian</small>
           <strong id="doseVal">0.0%</strong>
         </div>
-        <div class="mini-box">
+        <div class="metric-cell">
           <small>Total Durasi</small>
           <strong id="totalDurVal">0 Menit</strong>
         </div>
-        <div class="mini-box">
+        <div class="metric-cell">
           <small>Sisa Kuota Aman</small>
           <strong id="remVal">480 Mnt</strong>
         </div>
       </div>
 
-      <div class="advice-banner" id="adviceBox">
+      <div class="advice-strip" id="adviceBox">
         Menunggu rekaman paparan getaran dari perangkat...
       </div>
     </section>
 
     <!-- Period Tabs -->
-    <nav class="tabs">
-      <button class="tab active" onclick="renderPeriod('harian', this)">Harian</button>
-      <button class="tab" onclick="renderPeriod('mingguan', this)">Mingguan</button>
-      <button class="tab" onclick="renderPeriod('bulanan', this)">Bulanan</button>
+    <nav class="tabs" aria-label="Periode Rekapitulasi">
+      <button class="tab active" type="button" onclick="renderPeriod('harian', this)">Harian</button>
+      <button class="tab" type="button" onclick="renderPeriod('mingguan', this)">Mingguan</button>
+      <button class="tab" type="button" onclick="renderPeriod('bulanan', this)">Bulanan</button>
     </nav>
 
-    <!-- Bar Chart Card -->
-    <section class="card">
-      <div class="chart-header">
+    <!-- Bar Chart Section -->
+    <section class="chart-section" aria-label="Grafik Intensitas Getaran">
+      <div class="section-header">
         <h2 id="chartTitle">Intensitas Getaran Per Segmen Waktu</h2>
-        <span class="chart-unit" id="chartUnit">ahv (m/s²)</span>
+        <span class="unit-tag mono" id="chartUnit">ahv (m/s²)</span>
       </div>
       <div class="chart-area" id="chartBars">
-        <div class="threshold-line nab-line"><span>NAB 5.0</span></div>
-        <div class="threshold-line eav-line"><span>EAV 2.5</span></div>
+        <div class="threshold-line nab-line"><span class="mono">NAB 5.0</span></div>
+        <div class="threshold-line eav-line"><span class="mono">EAV 2.5</span></div>
       </div>
     </section>
 
     <!-- Chronological Exposure Log -->
-    <section class="card">
-      <div class="log-header">
+    <section class="log-section" aria-label="Log Kronologi Paparan">
+      <div class="section-header">
         <h3 id="logSectionTitle">Log Kronologi Paparan Hari Ini</h3>
-        <span>Audit Mesin &amp; K3</span>
+        <span class="log-meta-label">Audit K3</span>
       </div>
       <div class="log-list" id="logList"></div>
     </section>
 
-    <!-- Excel Download Button -->
-    <button class="btn-export" id="btnExport" onclick="exportExcelWithCharts()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-        <polyline points="7 10 12 15 17 10"></polyline>
-        <line x1="12" y1="15" x2="12" y2="3"></line>
-      </svg>
-      <span id="btnExportText">Unduh Laporan Excel (.XLSX) + Grafik</span>
-    </button>
+    <!-- Excel Download Button & Footer -->
+    <section class="action-section">
+      <button class="btn-export" id="btnExport" type="button" onclick="exportExcelWithCharts()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span id="btnExportText">Unduh Laporan Excel (.XLSX) + Grafik</span>
+      </button>
 
-    <footer class="footer">
-      GRIPTERA Offline Local Dashboard • ISO 5349-1 &amp; Permenaker No. 5/2018
-    </footer>
-  </div>
+      <footer class="footer">
+        GRIPTERA Offline Local Dashboard · Permenaker RI No. 5/2018 & ISO 5349-1
+      </footer>
+    </section>
+  </main>
 
   <script>
     // 1. Parsing URL Parameters dari QR Code
@@ -642,12 +819,13 @@
 
     function initHero() {
       const color = liveA8 > 0 ? getZoneColor(liveA8) : "#10b981";
-      const circumference = 2 * Math.PI * 80;
+      const circumference = 2 * Math.PI * 82;
       const clampedPct = Math.min(100, Math.max(0, liveDose));
       const offset = circumference - (clampedPct / 100) * circumference;
 
       const ring = document.getElementById('gaugeRing');
-      ring.style.strokeDashoffset = offset;
+      ring.style.strokeDasharray = circumference.toFixed(2);
+      ring.style.strokeDashoffset = offset.toFixed(2);
       ring.style.stroke = color;
 
       const heroEl = document.getElementById('heroA8');
@@ -662,29 +840,30 @@
       remEl.style.color = color;
 
       const badge = document.getElementById('zoneBadge');
+      const badgeText = document.getElementById('zoneBadgeText');
       const advice = document.getElementById('adviceBox');
 
       if (liveA8 >= 5.0) {
-        badge.innerText = "ZONA BAHAYA";
+        badgeText.innerText = "ZONA BAHAYA";
         badge.style.color = "#ef4444";
         badge.style.borderColor = "#ef4444";
-        badge.style.backgroundColor = "rgba(239, 68, 68, 0.14)";
+        badge.style.backgroundColor = "rgba(239, 68, 68, 0.12)";
         advice.style.borderLeftColor = "#ef4444";
-        advice.innerText = "BAHAYA: Paparan kumulatif mencapai atau melampaui NAB 5,0 m/s². Hentikan pengoperasian alat dan evaluasi sesi dengan getaran tertinggi pada log.";
+        advice.innerText = "BAHAYA: Paparan kumulatif mencapai atau melampaui NAB 5,0 m/s². Hentikan pengoperasian dan evaluasi sesi dengan getaran tertinggi pada log kronologi.";
       } else if (liveA8 >= 2.5) {
-        badge.innerText = "ZONA WASPADA";
+        badgeText.innerText = "ZONA WASPADA";
         badge.style.color = "#f59e0b";
         badge.style.borderColor = "#f59e0b";
-        badge.style.backgroundColor = "rgba(245, 158, 11, 0.14)";
+        badge.style.backgroundColor = "rgba(245, 158, 11, 0.12)";
         advice.style.borderLeftColor = "#f59e0b";
-        advice.innerText = "WASPADA: Paparan melampaui batas aksi (2,5 m/s²). Periksa rentang waktu dengan getaran tertinggi untuk penjadwalan jeda istirahat atau perawatan alat.";
+        advice.innerText = "WASPADA: Paparan melampaui batas aksi (2,5 m/s²). Periksa rentang waktu dengan intensitas tertinggi untuk penjadwalan jeda pemulihan atau rotasi kerja.";
       } else {
-        badge.innerText = "ZONA AMAN";
+        badgeText.innerText = "ZONA AMAN";
         badge.style.color = "#10b981";
         badge.style.borderColor = "#10b981";
-        badge.style.backgroundColor = "rgba(16, 185, 129, 0.14)";
+        badge.style.backgroundColor = "rgba(16, 185, 129, 0.12)";
         advice.style.borderLeftColor = "#10b981";
-        advice.innerText = "AMAN: Paparan kumulatif berada dalam batas aman Permenaker No. 5/2018. Bandingkan nilai ahv antar-sesi untuk memantau stabilitas getaran alat.";
+        advice.innerText = "AMAN: Paparan kumulatif berada dalam batas aman Permenaker No. 5/2018. Pantau nilai ahv antar-segmen waktu untuk menjaga stabilitas paparan harian.";
       }
     }
 
@@ -694,8 +873,8 @@
 
       const chartEl = document.getElementById('chartBars');
       chartEl.innerHTML = `
-        <div class="threshold-line nab-line"><span>NAB 5.0</span></div>
-        <div class="threshold-line eav-line"><span>EAV 2.5</span></div>
+        <div class="threshold-line nab-line"><span class="mono">NAB 5.0</span></div>
+        <div class="threshold-line eav-line"><span class="mono">EAV 2.5</span></div>
       `;
 
       const logEl = document.getElementById('logList');
@@ -711,13 +890,13 @@
           : [{ label: "Standby", val: 0.00 }];
 
         displayBars.forEach(b => {
-          const pctHeight = b.val > 0 ? Math.max(5, Math.min(100, Math.round((b.val / 6.0) * 100))) : 3;
+          const pctHeight = b.val > 0 ? Math.max(6, Math.min(100, Math.round((b.val / 6.0) * 100))) : 3;
           const col = document.createElement('div');
           col.className = 'bar-group';
           col.innerHTML = `
-            <div class="bar-num">${b.val.toFixed(1)}</div>
+            <div class="bar-num mono">${b.val.toFixed(1)}</div>
             <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(b.val)};"></div>
-            <div class="bar-label">${b.label}</div>
+            <div class="bar-label mono">${b.label}</div>
           `;
           chartEl.appendChild(col);
         });
@@ -725,25 +904,36 @@
         if (sessionLogs.length === 0) {
           logEl.innerHTML = `
             <div class="log-item">
-              <div>
-                <div class="log-time-range">Belum ada sesi getaran terekam</div>
-                <div class="log-duration">Mulai gunakan perangkat untuk merekam waktu &amp; intensitas</div>
+              <div class="log-left">
+                <span class="log-index mono">00</span>
+                <div>
+                  <div class="log-time-range">Belum ada sesi getaran terekam</div>
+                  <div class="log-duration">Mulai gunakan perangkat untuk merekam waktu & intensitas</div>
+                </div>
               </div>
-              <div class="log-metrics"><div class="log-ahv" style="color:var(--text-secondary);">0.00 m/s²</div></div>
+              <div class="log-metrics">
+                <div class="log-ahv mono" style="color:var(--text-secondary);">0.00 m/s²</div>
+              </div>
             </div>`;
         } else {
           sessionLogs.forEach(s => {
             const tag = getZoneTag(s.ahv);
+            const seq = String(s.idx).padStart(2, '0');
             const row = document.createElement('div');
             row.className = 'log-item';
             row.innerHTML = `
-              <div>
-                <div class="log-time-range">${s.range}</div>
-                <div class="log-duration">Durasi Paparan: <strong>${s.mins} Menit</strong> • Sesi #${s.idx}</div>
+              <div class="log-left">
+                <span class="log-index mono">#${seq}</span>
+                <div>
+                  <div class="log-time-range">${s.range}</div>
+                  <div class="log-duration">Durasi Paparan: <strong>${s.mins} Menit</strong></div>
+                </div>
               </div>
               <div class="log-metrics">
-                <div class="log-ahv" style="color:${tag.color};">${s.ahv.toFixed(2)} m/s²</div>
-                <span class="log-tag" style="color:${tag.color};">${tag.text}</span>
+                <div class="log-ahv mono" style="color:${tag.color};">${s.ahv.toFixed(2)} m/s²</div>
+                <span class="log-tag" style="color:${tag.color};">
+                  <span class="log-tag-dot" aria-hidden="true"></span>${tag.text}
+                </span>
               </div>
             `;
             logEl.appendChild(row);
@@ -755,11 +945,11 @@
         document.getElementById('logSectionTitle').innerText = "Catatan Mingguan Memori Perangkat";
 
         weeklyValues.forEach((v, i) => {
-          const pctHeight = v > 0 ? Math.max(5, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
+          const pctHeight = v > 0 ? Math.max(6, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
           const col = document.createElement('div');
           col.className = 'bar-group';
           col.innerHTML = `
-            <div class="bar-num">${v.toFixed(2)}</div>
+            <div class="bar-num mono">${v.toFixed(2)}</div>
             <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(v)};"></div>
             <div class="bar-label">${weeklyLabels[i]}</div>
           `;
@@ -768,21 +958,29 @@
 
         logEl.innerHTML = `
           <div class="log-item">
-            <div>
-              <div class="log-time-range">${dateStr} (Hari ke-1 Aktif)</div>
-              <div class="log-duration">Total Durasi Getaran: ${totalActiveMins} Menit</div>
+            <div class="log-left">
+              <span class="log-index mono">H1</span>
+              <div>
+                <div class="log-time-range">${dateStr} (Hari ke-1 Aktif)</div>
+                <div class="log-duration">Total Durasi Getaran: <strong>${totalActiveMins} Menit</strong></div>
+              </div>
             </div>
             <div class="log-metrics">
-              <div class="log-ahv" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
-              <span class="log-tag">A(8) Harian</span>
+              <div class="log-ahv mono" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
+              <span class="log-tag" style="color:var(--text-secondary);">A(8) Harian</span>
             </div>
           </div>
           <div class="log-item">
-            <div>
-              <div class="log-time-range">Hari ke-2 s.d. Hari ke-7</div>
-              <div class="log-duration">Slot memori NVS siap merekam sesi berikutnya</div>
+            <div class="log-left">
+              <span class="log-index mono">H2–7</span>
+              <div>
+                <div class="log-time-range">Hari ke-2 s.d. Hari ke-7</div>
+                <div class="log-duration">Slot memori NVS siap merekam sesi berikutnya</div>
+              </div>
             </div>
-            <div class="log-metrics"><div class="log-ahv" style="color:var(--text-secondary);">0.00 m/s²</div></div>
+            <div class="log-metrics">
+              <div class="log-ahv mono" style="color:var(--text-secondary);">0.00 m/s²</div>
+            </div>
           </div>`;
       } else {
         document.getElementById('chartTitle').innerText = "Rekap Bulanan 30 Hari (Rolling Window)";
@@ -790,11 +988,11 @@
         document.getElementById('logSectionTitle').innerText = "Arsip Siklus Bulanan";
 
         monthlyValues.forEach((v, i) => {
-          const pctHeight = v > 0 ? Math.max(5, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
+          const pctHeight = v > 0 ? Math.max(6, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
           const col = document.createElement('div');
           col.className = 'bar-group';
           col.innerHTML = `
-            <div class="bar-num">${v.toFixed(2)}</div>
+            <div class="bar-num mono">${v.toFixed(2)}</div>
             <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(v)};"></div>
             <div class="bar-label">${monthlyLabels[i]}</div>
           `;
@@ -803,13 +1001,16 @@
 
         logEl.innerHTML = `
           <div class="log-item">
-            <div>
-              <div class="log-time-range">Bulan Berjalan (${now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })})</div>
-              <div class="log-duration">Otomatis reset siklus setiap 30 hari kerja</div>
+            <div class="log-left">
+              <span class="log-index mono">M1</span>
+              <div>
+                <div class="log-time-range">Bulan Berjalan (${now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })})</div>
+                <div class="log-duration">Otomatis reset siklus setiap 30 hari kerja</div>
+              </div>
             </div>
             <div class="log-metrics">
-              <div class="log-ahv" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
-              <span class="log-tag">Minggu ke-1</span>
+              <div class="log-ahv mono" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
+              <span class="log-tag" style="color:var(--text-secondary);">Minggu ke-1</span>
             </div>
           </div>`;
       }
@@ -820,11 +1021,11 @@
     // =========================================================================
     function escXml(str) {
       return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&apos;');
+        .replace(/&/g, '&')
+        .replace(/</g, '<')
+        .replace(/>/g, '>')
+        .replace(/"/g, '"')
+        .replace(/'/g, ''');
     }
 
     function buildChartXml(chartTitle, seriesName, catFormula, valFormula, labels, values, barHexColor, axId1, axId2) {
