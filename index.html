@@ -3,23 +3,44 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>GRIPTERA-001 | Hand-Arm Vibration Dosimeter Dashboard</title>
+  <meta name="color-scheme" content="light dark">
+  <title>GRIPTERA-001 | HAVS Dosimeter & Audit K3</title>
+  <!-- JSZip untuk membangun arsip OpenXML (.xlsx) dengan grafik native Excel secara offline -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
+    /* Default: Mode Terang (Light Mode - Putih Bersih Tanpa Nuansa Biru) */
     :root {
-      --bg-main: #090d16;
-      --bg-card: #111827;
-      --bg-elevated: #1f2937;
-      --border: #2d3748;
-      --text-primary: #f9fafb;
-      --text-secondary: #9ca3af;
-      --accent-yellow: #facc15;
-      --accent-yellow-dim: rgba(250, 204, 21, 0.14);
+      --bg-main: #f4f4f5;
+      --bg-card: #ffffff;
+      --bg-elevated: #f4f4f5;
+      --border: #e4e4e7;
+      --text-primary: #09090b;
+      --text-secondary: #52525b;
+      --gauge-track: #e4e4e7;
+      --bar-empty: #d4d4d8;
+      --accent-yellow: #eab308;
+      --accent-yellow-text: #09090b;
       --status-safe: #10b981;
-      --status-safe-dim: rgba(16, 185, 129, 0.15);
       --status-warn: #f59e0b;
-      --status-warn-dim: rgba(245, 158, 11, 0.15);
       --status-danger: #ef4444;
-      --status-danger-dim: rgba(239, 68, 68, 0.15);
+      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+    }
+
+    /* Otomatis Mengikuti Mode Gelap Perangkat (Dark Mode - Carbon Black Tanpa Nuansa Biru) */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-main: #09090b;
+        --bg-card: #121214;
+        --bg-elevated: #1c1c1f;
+        --border: #27272a;
+        --text-primary: #fafafa;
+        --text-secondary: #a1a1aa;
+        --gauge-track: #27272a;
+        --bar-empty: #27272a;
+        --accent-yellow: #facc15;
+        --accent-yellow-text: #09090b;
+        --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
     }
 
     * {
@@ -27,7 +48,7 @@
       margin: 0;
       padding: 0;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      -webkit-tap-highlight-color: transparent;
+      font-variant-numeric: tabular-nums;
     }
 
     body {
@@ -36,27 +57,28 @@
       display: flex;
       justify-content: center;
       min-height: 100vh;
-      padding: 16px 14px 32px;
+      padding: 16px 14px 36px;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
 
     .container {
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
-    /* Top Bar */
+    /* Header */
     .topbar {
-      background: linear-gradient(145deg, #161f33, #0e1422);
+      background-color: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 16px 18px;
+      padding: 15px 18px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      box-shadow: var(--card-shadow);
     }
 
     .brand-title {
@@ -69,132 +91,151 @@
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: var(--accent-yellow);
-      box-shadow: 0 0 10px var(--accent-yellow);
+      background-color: var(--accent-yellow);
+      box-shadow: 0 0 8px rgba(234, 179, 8, 0.6);
     }
 
     .brand-title h1 {
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 800;
-      letter-spacing: 0.6px;
-      color: var(--text-primary);
+      letter-spacing: 0.5px;
     }
 
     .brand-sub {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       color: var(--text-secondary);
-      margin-top: 4px;
+      margin-top: 3px;
     }
 
     .zone-pill {
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 800;
       letter-spacing: 0.5px;
-      text-transform: uppercase;
       border: 1px solid var(--status-safe);
-      background: var(--status-safe-dim);
+      background-color: rgba(16, 185, 129, 0.12);
       color: var(--status-safe);
+      white-space: nowrap;
     }
 
-    /* Hero Card */
+    /* Card */
     .card {
       background-color: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 18px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+      box-shadow: var(--card-shadow);
     }
 
-    .hero-top {
+    /* Circular Gauge */
+    .gauge-section {
       display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
+      flex-direction: column;
+      align-items: center;
     }
 
-    .metric-label {
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      font-weight: 500;
+    .gauge-wrap {
+      position: relative;
+      width: 196px;
+      height: 196px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    .hero-number {
-      font-size: 2.6rem;
-      font-weight: 800;
-      line-height: 1.05;
-      margin-top: 4px;
-      letter-spacing: -0.5px;
+    .gauge-svg {
+      transform: rotate(-90deg);
+      width: 196px;
+      height: 196px;
     }
 
-    .hero-number span {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--text-secondary);
+    .gauge-bg {
+      fill: none;
+      stroke: var(--gauge-track);
+      stroke-width: 14;
     }
 
-    .nab-box {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      padding: 8px 12px;
-      border-radius: 12px;
-      text-align: right;
+    .gauge-progress {
+      fill: none;
+      stroke: var(--status-safe);
+      stroke-width: 14;
+      stroke-linecap: round;
+      stroke-dasharray: 502.65;
+      stroke-dashoffset: 502.65;
+      transition: stroke-dashoffset 0.6s ease, stroke 0.4s ease;
     }
 
-    .nab-box small {
+    .gauge-center {
+      position: absolute;
+      text-align: center;
+    }
+
+    .gauge-center small {
       display: block;
       font-size: 0.68rem;
       color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 700;
     }
 
-    .nab-box strong {
-      font-size: 0.95rem;
-      color: var(--accent-yellow);
+    .gauge-center strong {
+      display: block;
+      font-size: 2.35rem;
+      font-weight: 800;
+      line-height: 1.1;
+      margin: 2px 0;
     }
 
-    /* Progress Bar */
-    .progress-wrapper {
-      margin-top: 16px;
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 12px;
-      background-color: var(--bg-main);
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-
-    .progress-bar {
-      height: 100%;
-      width: 28%;
-      border-radius: 999px;
-      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s;
-    }
-
-    .progress-meta {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.76rem;
+    .gauge-center span {
+      font-size: 0.74rem;
       color: var(--text-secondary);
-      margin-top: 8px;
-      font-weight: 500;
+      font-weight: 600;
     }
 
-    /* Advice Banner */
-    .advice-banner {
+    /* 3 Mini Metrics */
+    .metrics-trio {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: 100%;
       margin-top: 14px;
-      padding: 10px 12px;
+    }
+
+    .mini-box {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
       border-radius: 12px;
-      font-size: 0.78rem;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .mini-box small {
+      display: block;
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      margin-bottom: 3px;
+    }
+
+    .mini-box strong {
+      font-size: 0.86rem;
+      font-weight: 800;
+    }
+
+    .advice-banner {
+      width: 100%;
+      margin-top: 14px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      font-size: 0.76rem;
       line-height: 1.45;
-      background: var(--bg-elevated);
+      background-color: var(--bg-elevated);
       border-left: 4px solid var(--status-safe);
       color: var(--text-primary);
     }
 
-    /* Segmented Tabs */
+    /* Tabs */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -203,6 +244,7 @@
       border-radius: 14px;
       padding: 4px;
       gap: 4px;
+      box-shadow: var(--card-shadow);
     }
 
     .tab {
@@ -211,7 +253,7 @@
       color: var(--text-secondary);
       padding: 10px 8px;
       border-radius: 10px;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
       transition: all 0.2s ease;
@@ -219,34 +261,35 @@
 
     .tab.active {
       background-color: var(--accent-yellow);
-      color: #090d16;
-      box-shadow: 0 2px 8px rgba(250, 204, 21, 0.3);
+      color: var(--accent-yellow-text);
     }
 
-    /* Bar Chart */
+    /* Chart */
     .chart-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .chart-header h2 {
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 700;
     }
 
     .chart-unit {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-secondary);
-      background: var(--bg-elevated);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
       padding: 3px 8px;
       border-radius: 6px;
+      font-weight: 600;
     }
 
     .chart-area {
       position: relative;
-      height: 165px;
+      height: 170px;
       display: flex;
       align-items: flex-end;
       justify-content: space-between;
@@ -255,21 +298,38 @@
       border-bottom: 1px solid var(--border);
     }
 
-    .nab-line {
+    .threshold-line {
       position: absolute;
       left: 0;
       right: 0;
-      bottom: 83.3%;
-      border-top: 1px dashed rgba(239, 68, 68, 0.65);
       pointer-events: none;
+    }
+
+    .nab-line {
+      bottom: 83.3%;
+      border-top: 1px dashed rgba(239, 68, 68, 0.8);
     }
 
     .nab-line span {
       position: absolute;
       right: 0;
       top: -15px;
-      font-size: 0.64rem;
+      font-size: 0.62rem;
       color: var(--status-danger);
+      font-weight: 700;
+    }
+
+    .eav-line {
+      bottom: 41.6%;
+      border-top: 1px dashed rgba(245, 158, 11, 0.75);
+    }
+
+    .eav-line span {
+      position: absolute;
+      right: 0;
+      top: -14px;
+      font-size: 0.62rem;
+      color: var(--status-warn);
       font-weight: 700;
     }
 
@@ -280,115 +340,127 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
+      z-index: 1;
     }
 
     .bar-num {
-      font-size: 0.68rem;
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 5px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
     }
 
     .bar-stick {
       width: 100%;
-      max-width: 32px;
-      border-radius: 7px 7px 0 0;
-      transition: height 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+      max-width: 34px;
+      border-radius: 6px 6px 0 0;
+      transition: height 0.4s ease;
     }
 
     .bar-label {
-      font-size: 0.7rem;
+      font-size: 0.66rem;
       color: var(--text-secondary);
-      margin-top: 7px;
-      font-weight: 500;
+      margin-top: 6px;
+      text-align: center;
     }
 
-    /* Summary Grid */
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
+    /* Timeline Logs */
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
     }
 
-    .stat-tile {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-    }
-
-    .stat-tile small {
-      display: block;
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-    }
-
-    .stat-tile strong {
-      display: block;
-      font-size: 1.15rem;
-      font-weight: 800;
-      margin-top: 4px;
-    }
-
-    /* Log Table */
-    .log-title {
+    .log-header h3 {
       font-size: 0.88rem;
       font-weight: 700;
-      margin-bottom: 10px;
+    }
+
+    .log-header span {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
     }
 
     .log-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .log-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: var(--bg-elevated);
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 0.8rem;
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      padding: 11px 13px;
+      border-radius: 12px;
     }
 
-    .log-item span.time {
-      color: var(--text-secondary);
-      font-size: 0.72rem;
-      display: block;
-    }
-
-    .log-val {
+    .log-time-range {
+      font-size: 0.82rem;
       font-weight: 700;
+      color: var(--text-primary);
     }
 
-    /* Action Button */
+    .log-duration {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .log-metrics {
+      text-align: right;
+    }
+
+    .log-ahv {
+      font-size: 0.88rem;
+      font-weight: 800;
+    }
+
+    .log-tag {
+      display: inline-block;
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-top: 3px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    /* Excel Export Button */
     .btn-export {
       width: 100%;
-      background: var(--accent-yellow);
-      color: #090d16;
+      background-color: var(--accent-yellow);
+      color: var(--accent-yellow-text);
       border: none;
       border-radius: 14px;
-      padding: 14px;
-      font-size: 0.92rem;
+      padding: 15px;
+      font-size: 0.9rem;
       font-weight: 800;
       cursor: pointer;
       display: flex;
-      justify-content: center;
       align-items: center;
+      justify-content: center;
       gap: 8px;
-      box-shadow: 0 4px 14px rgba(250, 204, 21, 0.25);
-      transition: transform 0.15s;
+      box-shadow: 0 4px 14px rgba(234, 179, 8, 0.25);
+      transition: transform 0.15s ease, opacity 0.15s ease;
     }
 
     .btn-export:active {
       transform: scale(0.98);
     }
 
+    .btn-export:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
     .footer {
       text-align: center;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-secondary);
       line-height: 1.5;
     }
@@ -396,43 +468,49 @@
 </head>
 <body>
   <div class="container">
-    <!-- Header -->
+    <!-- Topbar -->
     <header class="topbar">
       <div>
         <div class="brand-title">
           <div class="brand-dot"></div>
           <h1>GRIPTERA-001</h1>
         </div>
-        <div class="brand-sub" id="syncTime">Sinkronisasi Luring • IP 192.168.4.1</div>
+        <div class="brand-sub" id="syncTime">Memuat sinkronisasi kalender...</div>
       </div>
       <div class="zone-pill" id="zoneBadge">ZONA AMAN</div>
     </header>
 
-    <!-- Hero Exposure Card -->
-    <section class="card">
-      <div class="hero-top">
-        <div>
-          <div class="metric-label">Paparan Kumulatif Harian A(8)</div>
-          <div class="hero-number" id="heroA8">1.42 <span>m/s²</span></div>
-        </div>
-        <div class="nab-box">
-          <small>NAB Permenaker</small>
-          <strong>5.00 m/s²</strong>
+    <!-- Hero Circular Gauge Card -->
+    <section class="card gauge-section">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 180 180">
+          <circle class="gauge-bg" cx="90" cy="90" r="80"></circle>
+          <circle class="gauge-progress" id="gaugeRing" cx="90" cy="90" r="80"></circle>
+        </svg>
+        <div class="gauge-center">
+          <small>Akumulasi A(8)</small>
+          <strong id="heroA8">0.00</strong>
+          <span>m/s² (NAB 5.0)</span>
         </div>
       </div>
 
-      <div class="progress-wrapper">
-        <div class="progress-track">
-          <div class="progress-bar" id="progressBar"></div>
+      <div class="metrics-trio">
+        <div class="mini-box">
+          <small>Dosis Harian</small>
+          <strong id="doseVal">0.0%</strong>
         </div>
-        <div class="progress-meta">
-          <span id="doseLabel">Dosis Terpakai: 8%</span>
-          <span>Batas Aksi (EAV): 2.50 m/s²</span>
+        <div class="mini-box">
+          <small>Total Durasi</small>
+          <strong id="totalDurVal">0 Menit</strong>
+        </div>
+        <div class="mini-box">
+          <small>Sisa Kuota Aman</small>
+          <strong id="remVal">480 Mnt</strong>
         </div>
       </div>
 
       <div class="advice-banner" id="adviceBox">
-        Paparan getaran berada di bawah Nilai Ambang Batas aksi. Pekerjaan dapat dilanjutkan dengan pemantauan berkala.
+        Menunggu rekaman paparan getaran dari perangkat...
       </div>
     </section>
 
@@ -443,142 +521,170 @@
       <button class="tab" onclick="renderPeriod('bulanan', this)">Bulanan</button>
     </nav>
 
-    <!-- Chart Card -->
+    <!-- Bar Chart Card -->
     <section class="card">
       <div class="chart-header">
-        <h2 id="chartTitle">Profil Paparan Per Jam (Shift Hari Ini)</h2>
-        <span class="chart-unit">m/s²</span>
+        <h2 id="chartTitle">Intensitas Getaran Per Segmen Waktu</h2>
+        <span class="chart-unit" id="chartUnit">ahv (m/s²)</span>
       </div>
       <div class="chart-area" id="chartBars">
-        <div class="nab-line"><span>NAB 5.0</span></div>
+        <div class="threshold-line nab-line"><span>NAB 5.0</span></div>
+        <div class="threshold-line eav-line"><span>EAV 2.5</span></div>
       </div>
     </section>
 
-    <!-- Quick Stats -->
-    <section class="stats-grid">
-      <div class="stat-tile">
-        <small>Rata-Rata Periode</small>
-        <strong id="statAvg">1.42 m/s²</strong>
-      </div>
-      <div class="stat-tile">
-        <small>Estimasi Sisa Aman</small>
-        <strong id="statRem" style="color: var(--status-safe);">> 4 Jam</strong>
-      </div>
-    </section>
-
-    <!-- Recent Log -->
+    <!-- Chronological Exposure Log -->
     <section class="card">
-      <div class="log-title">Riwayat Rekaman Memori Internal</div>
+      <div class="log-header">
+        <h3 id="logSectionTitle">Log Kronologi Paparan Hari Ini</h3>
+        <span>Audit Mesin &amp; K3</span>
+      </div>
       <div class="log-list" id="logList"></div>
     </section>
 
-    <!-- Export Button -->
-    <button class="btn-export" onclick="exportCSV()">
-      <span>Unduh Laporan K3 (.CSV)</span>
+    <!-- Excel Download Button -->
+    <button class="btn-export" id="btnExport" onclick="exportExcelWithCharts()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span id="btnExportText">Unduh Laporan Excel (.XLSX) + Grafik</span>
     </button>
 
     <footer class="footer">
-      GRIPTERA Wearable HAVS Dosimeter • Standar ISO 5349 &amp; Permenaker No. 5/2018
+      GRIPTERA Offline Local Dashboard • ISO 5349-1 &amp; Permenaker No. 5/2018
     </footer>
   </div>
 
   <script>
+    // 1. Parsing URL Parameters dari QR Code
     const query = new URLSearchParams(window.location.search);
-    const liveDaily = parseFloat(query.get('d')) || 1.42;
-    const liveWeekly = parseFloat(query.get('w')) || 3.84;
-    const liveMonthly = parseFloat(query.get('m')) || 3.68;
+    const liveA8 = query.has('d') ? Math.max(0, parseFloat(query.get('d')) || 0) : 0.00;
+    const liveDose = query.has('p') ? Math.max(0, parseFloat(query.get('p')) || 0) : ((Math.pow(liveA8, 2) / 25.0) * 100.0);
+    const liveRem = query.has('r') ? Math.max(0, parseInt(query.get('r')) || 0) : 480;
+    const rawSessions = query.get('s') || "";
 
-    const nowStr = new Date().toLocaleDateString('id-ID', {
-      day: '2-digit', month: 'short', year: 'numeric'
-    });
-    document.getElementById('syncTime').innerText = `Update: ${nowStr} • ESP32-S3 Flash`;
+    // 2. Sinkronisasi Tanggal & Jam Sistem HP (Otomatis akurat termasuk tahun kabisat)
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('syncTime').innerText = `${dateStr} • Sinkron QR ${timeStr} WIB`;
 
-    const periods = {
-      harian: {
-        title: "Profil Paparan Per Jam (Shift Hari Ini)",
-        labels: ["08.00", "09.00", "10.00", "11.00", "13.00", "14.00", "15.00"],
-        values: [0.65, 0.92, 1.15, 1.28, 1.35, 1.40, liveDaily],
-        avg: `${liveDaily.toFixed(2)} m/s²`,
-        logs: [
-          { label: "Sesi Kerja Aktif (Terbaru)", time: "Hari Ini • Shift Siang", val: liveDaily },
-          { label: "Sesi Kerja Pagi", time: "Hari Ini • 08.00 - 11.30", val: Math.max(0.5, liveDaily * 0.82) }
-        ]
-      },
-      mingguan: {
-        title: "Rekap Harian 7 Hari Terakhir",
-        labels: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Hari Ini"],
-        values: [3.10, 4.45, 2.20, 5.15, 3.80, 4.10, liveDaily],
-        avg: `${liveWeekly.toFixed(2)} m/s²`,
-        logs: [
-          { label: "Kamis (Puncak Beban Kerja)", time: "Melebihi NAB 5.0 m/s²", val: 5.15 },
-          { label: "Selasa (Intensitas Menengah)", time: "Zona Waspada", val: 4.45 },
-          { label: "Hari Ini (Terkini)", time: "Tersinkronisasi via QR", val: liveDaily }
-        ]
-      },
-      bulanan: {
-        title: "Tren Rata-Rata 4 Minggu Terakhir",
-        labels: ["Minggu 1", "Minggu 2", "Minggu 3", "Minggu 4"],
-        values: [3.35, 4.12, 3.58, liveMonthly],
-        avg: `${liveMonthly.toFixed(2)} m/s²`,
-        logs: [
-          { label: "Minggu ke-2", time: "2 Hari Melebihi NAB", val: 4.12 },
-          { label: "Minggu ke-4 (Berjalan)", time: "Akumulasi Bulanan", val: liveMonthly }
-        ]
-      }
-    };
+    // 3. Rekonstruksi Kronologi Segmen Paparan (Tanpa Nama Alat)
+    let sessionLogs = [];
+    let totalActiveMins = 0;
+
+    if (rawSessions.trim().length > 0) {
+      const pairs = rawSessions.split(',');
+      const parsed = pairs.map(item => {
+        const [vStr, mStr] = item.split(':');
+        return { ahv: Math.max(0, parseFloat(vStr) || 0), mins: Math.max(0, parseInt(mStr) || 0) };
+      }).filter(x => x.mins > 0);
+
+      totalActiveMins = parsed.reduce((acc, cur) => acc + cur.mins, 0);
+      let cursorMs = now.getTime() - (totalActiveMins * 60000);
+
+      sessionLogs = parsed.map((seg, idx) => {
+        const startObj = new Date(cursorMs);
+        const endObj = new Date(cursorMs + seg.mins * 60000);
+        cursorMs += seg.mins * 60000;
+
+        const fmt = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        return {
+          idx: idx + 1,
+          shortTime: fmt(startObj),
+          range: `${fmt(startObj)} - ${fmt(endObj)} WIB`,
+          mins: seg.mins,
+          ahv: seg.ahv
+        };
+      });
+    } else if (liveA8 > 0) {
+      totalActiveMins = 30;
+      const startObj = new Date(now.getTime() - 30 * 60000);
+      const fmt = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      sessionLogs = [{
+        idx: 1,
+        shortTime: fmt(startObj),
+        range: `${fmt(startObj)} - ${fmt(now)} WIB`,
+        mins: 30,
+        ahv: +(liveA8 * Math.sqrt(8.0 / 0.5)).toFixed(2)
+      }];
+    }
+
+    // Data Siklus Mingguan & Bulanan (Hari ke-1 Aktif, slot berikutnya 0.00)
+    const weeklyLabels = ["Hari 1", "Hari 2", "Hari 3", "Hari 4", "Hari 5", "Hari 6", "Hari 7"];
+    const weeklyValues = [liveA8, 0, 0, 0, 0, 0, 0];
+
+    const monthlyLabels = ["Minggu 1", "Minggu 2", "Minggu 3", "Minggu 4"];
+    const monthlyValues = [liveA8, 0, 0, 0];
 
     function getZoneColor(val) {
       if (val >= 5.0) return "#ef4444";
       if (val >= 2.5) return "#f59e0b";
-      return "#10b981";
+      if (val > 0.0) return "#10b981";
+      return "var(--bar-empty)";
     }
 
-    function initHero(val) {
-      const dosePct = Math.min(100, Math.round((Math.pow(val, 2) / 25.0) * 100));
-      const color = getZoneColor(val);
+    function getZoneStatusText(val) {
+      if (val >= 5.0) return "BAHAYA (> NAB)";
+      if (val >= 2.5) return "WASPADA (EAV)";
+      if (val > 0.0) return "AMAN";
+      return "STANDBY";
+    }
+
+    function getZoneTag(val) {
+      if (val >= 5.0) return { text: "TINGGI (> NAB)", color: "#ef4444" };
+      if (val >= 2.5) return { text: "SEDANG (EAV)", color: "#f59e0b" };
+      if (val > 0.0) return { text: "RENDAH (AMAN)", color: "#10b981" };
+      return { text: "STANDBY", color: "var(--text-secondary)" };
+    }
+
+    function initHero() {
+      const color = liveA8 > 0 ? getZoneColor(liveA8) : "#10b981";
+      const circumference = 2 * Math.PI * 80;
+      const clampedPct = Math.min(100, Math.max(0, liveDose));
+      const offset = circumference - (clampedPct / 100) * circumference;
+
+      const ring = document.getElementById('gaugeRing');
+      ring.style.strokeDashoffset = offset;
+      ring.style.stroke = color;
 
       const heroEl = document.getElementById('heroA8');
-      heroEl.innerHTML = `${val.toFixed(2)} <span>m/s²</span>`;
+      heroEl.innerText = liveA8.toFixed(2);
       heroEl.style.color = color;
 
-      const barEl = document.getElementById('progressBar');
-      barEl.style.width = `${Math.max(4, dosePct)}%`;
-      barEl.style.backgroundColor = color;
+      document.getElementById('doseVal').innerText = `${liveDose.toFixed(1)}%`;
+      document.getElementById('totalDurVal').innerText = `${totalActiveMins} Menit`;
 
-      document.getElementById('doseLabel').innerText = `Dosis Harian: ${dosePct}%`;
+      const remEl = document.getElementById('remVal');
+      remEl.innerText = liveA8 >= 5.0 ? "0 Mnt (STOP)" : `${liveRem} Mnt`;
+      remEl.style.color = color;
 
       const badge = document.getElementById('zoneBadge');
       const advice = document.getElementById('adviceBox');
-      const remEl = document.getElementById('statRem');
 
-      if (val >= 5.0) {
+      if (liveA8 >= 5.0) {
         badge.innerText = "ZONA BAHAYA";
         badge.style.color = "#ef4444";
         badge.style.borderColor = "#ef4444";
-        badge.style.background = "rgba(239, 68, 68, 0.15)";
+        badge.style.backgroundColor = "rgba(239, 68, 68, 0.14)";
         advice.style.borderLeftColor = "#ef4444";
-        advice.innerText = "PERINGATAN: Paparan telah mencapai atau melampaui NAB 5,0 m/s². Hentikan pengoperasian alat bergetar dan lakukan rotasi operator.";
-        remEl.innerText = "0 Menit (STOP)";
-        remEl.style.color = "#ef4444";
-      } else if (val >= 2.5) {
+        advice.innerText = "BAHAYA: Paparan kumulatif mencapai atau melampaui NAB 5,0 m/s². Hentikan pengoperasian alat dan evaluasi sesi dengan getaran tertinggi pada log.";
+      } else if (liveA8 >= 2.5) {
         badge.innerText = "ZONA WASPADA";
         badge.style.color = "#f59e0b";
         badge.style.borderColor = "#f59e0b";
-        badge.style.background = "rgba(245, 158, 11, 0.15)";
+        badge.style.backgroundColor = "rgba(245, 158, 11, 0.14)";
         advice.style.borderLeftColor = "#f59e0b";
-        advice.innerText = "PERHATIAN: Paparan melampaui Nilai Ambang Batas Aksi (2,5 m/s²). Jadwalkan jeda istirahat tangan setiap 30 menit.";
-        const remMins = Math.max(10, Math.round(((25.0 - Math.pow(val, 2)) / Math.pow(val, 2)) * 240));
-        remEl.innerText = `± ${remMins} Menit`;
-        remEl.style.color = "#f59e0b";
+        advice.innerText = "WASPADA: Paparan melampaui batas aksi (2,5 m/s²). Periksa rentang waktu dengan getaran tertinggi untuk penjadwalan jeda istirahat atau perawatan alat.";
       } else {
         badge.innerText = "ZONA AMAN";
         badge.style.color = "#10b981";
         badge.style.borderColor = "#10b981";
-        badge.style.background = "rgba(16, 185, 129, 0.15)";
+        badge.style.backgroundColor = "rgba(16, 185, 129, 0.14)";
         advice.style.borderLeftColor = "#10b981";
-        advice.innerText = "AMAN: Paparan kumulatif masih di bawah batas aksi 2,5 m/s². Tetap gunakan sarung tangan peredam getar standar.";
-        remEl.innerText = "> 4 Jam";
-        remEl.style.color = "#10b981";
+        advice.innerText = "AMAN: Paparan kumulatif berada dalam batas aman Permenaker No. 5/2018. Bandingkan nilai ahv antar-sesi untuk memantau stabilitas getaran alat.";
       }
     }
 
@@ -586,58 +692,581 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       if (btn) btn.classList.add('active');
 
-      const item = periods[key];
-      document.getElementById('chartTitle').innerText = item.title;
-      document.getElementById('statAvg').innerText = item.avg;
-
       const chartEl = document.getElementById('chartBars');
-      chartEl.innerHTML = '<div class="nab-line"><span>NAB 5.0</span></div>';
-
-      item.values.forEach((v, idx) => {
-        const pctHeight = Math.min(100, Math.round((v / 6.0) * 100));
-        const col = document.createElement('div');
-        col.className = 'bar-group';
-        col.innerHTML = `
-          <div class="bar-num">${v.toFixed(1)}</div>
-          <div class="bar-stick" style="height: ${pctHeight}%; background: ${getZoneColor(v)};"></div>
-          <div class="bar-label">${item.labels[idx]}</div>
-        `;
-        chartEl.appendChild(col);
-      });
+      chartEl.innerHTML = `
+        <div class="threshold-line nab-line"><span>NAB 5.0</span></div>
+        <div class="threshold-line eav-line"><span>EAV 2.5</span></div>
+      `;
 
       const logEl = document.getElementById('logList');
       logEl.innerHTML = '';
-      item.logs.forEach(entry => {
-        const row = document.createElement('div');
-        row.className = 'log-item';
-        row.innerHTML = `
-          <div>
-            <strong>${entry.label}</strong>
-            <span class="time">${entry.time}</span>
+
+      if (key === 'harian') {
+        document.getElementById('chartTitle').innerText = "Intensitas Getaran Per Segmen Waktu";
+        document.getElementById('chartUnit').innerText = "ahv (m/s²)";
+        document.getElementById('logSectionTitle').innerText = "Log Kronologi Paparan Hari Ini";
+
+        const displayBars = sessionLogs.length > 0
+          ? sessionLogs.map(s => ({ label: s.shortTime, val: s.ahv }))
+          : [{ label: "Standby", val: 0.00 }];
+
+        displayBars.forEach(b => {
+          const pctHeight = b.val > 0 ? Math.max(5, Math.min(100, Math.round((b.val / 6.0) * 100))) : 3;
+          const col = document.createElement('div');
+          col.className = 'bar-group';
+          col.innerHTML = `
+            <div class="bar-num">${b.val.toFixed(1)}</div>
+            <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(b.val)};"></div>
+            <div class="bar-label">${b.label}</div>
+          `;
+          chartEl.appendChild(col);
+        });
+
+        if (sessionLogs.length === 0) {
+          logEl.innerHTML = `
+            <div class="log-item">
+              <div>
+                <div class="log-time-range">Belum ada sesi getaran terekam</div>
+                <div class="log-duration">Mulai gunakan perangkat untuk merekam waktu &amp; intensitas</div>
+              </div>
+              <div class="log-metrics"><div class="log-ahv" style="color:var(--text-secondary);">0.00 m/s²</div></div>
+            </div>`;
+        } else {
+          sessionLogs.forEach(s => {
+            const tag = getZoneTag(s.ahv);
+            const row = document.createElement('div');
+            row.className = 'log-item';
+            row.innerHTML = `
+              <div>
+                <div class="log-time-range">${s.range}</div>
+                <div class="log-duration">Durasi Paparan: <strong>${s.mins} Menit</strong> • Sesi #${s.idx}</div>
+              </div>
+              <div class="log-metrics">
+                <div class="log-ahv" style="color:${tag.color};">${s.ahv.toFixed(2)} m/s²</div>
+                <span class="log-tag" style="color:${tag.color};">${tag.text}</span>
+              </div>
+            `;
+            logEl.appendChild(row);
+          });
+        }
+      } else if (key === 'mingguan') {
+        document.getElementById('chartTitle').innerText = "Rekap Harian 7 Hari (Siklus Berjalan)";
+        document.getElementById('chartUnit').innerText = "A(8) m/s²";
+        document.getElementById('logSectionTitle').innerText = "Catatan Mingguan Memori Perangkat";
+
+        weeklyValues.forEach((v, i) => {
+          const pctHeight = v > 0 ? Math.max(5, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
+          const col = document.createElement('div');
+          col.className = 'bar-group';
+          col.innerHTML = `
+            <div class="bar-num">${v.toFixed(2)}</div>
+            <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(v)};"></div>
+            <div class="bar-label">${weeklyLabels[i]}</div>
+          `;
+          chartEl.appendChild(col);
+        });
+
+        logEl.innerHTML = `
+          <div class="log-item">
+            <div>
+              <div class="log-time-range">${dateStr} (Hari ke-1 Aktif)</div>
+              <div class="log-duration">Total Durasi Getaran: ${totalActiveMins} Menit</div>
+            </div>
+            <div class="log-metrics">
+              <div class="log-ahv" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
+              <span class="log-tag">A(8) Harian</span>
+            </div>
           </div>
-          <div class="log-val" style="color: ${getZoneColor(entry.val)};">${entry.val.toFixed(2)} m/s²</div>
-        `;
-        logEl.appendChild(row);
-      });
+          <div class="log-item">
+            <div>
+              <div class="log-time-range">Hari ke-2 s.d. Hari ke-7</div>
+              <div class="log-duration">Slot memori NVS siap merekam sesi berikutnya</div>
+            </div>
+            <div class="log-metrics"><div class="log-ahv" style="color:var(--text-secondary);">0.00 m/s²</div></div>
+          </div>`;
+      } else {
+        document.getElementById('chartTitle').innerText = "Rekap Bulanan 30 Hari (Rolling Window)";
+        document.getElementById('chartUnit').innerText = "A(8) m/s²";
+        document.getElementById('logSectionTitle').innerText = "Arsip Siklus Bulanan";
+
+        monthlyValues.forEach((v, i) => {
+          const pctHeight = v > 0 ? Math.max(5, Math.min(100, Math.round((v / 6.0) * 100))) : 3;
+          const col = document.createElement('div');
+          col.className = 'bar-group';
+          col.innerHTML = `
+            <div class="bar-num">${v.toFixed(2)}</div>
+            <div class="bar-stick" style="height: ${pctHeight}%; background-color: ${getZoneColor(v)};"></div>
+            <div class="bar-label">${monthlyLabels[i]}</div>
+          `;
+          chartEl.appendChild(col);
+        });
+
+        logEl.innerHTML = `
+          <div class="log-item">
+            <div>
+              <div class="log-time-range">Bulan Berjalan (${now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })})</div>
+              <div class="log-duration">Otomatis reset siklus setiap 30 hari kerja</div>
+            </div>
+            <div class="log-metrics">
+              <div class="log-ahv" style="color:${liveA8 > 0 ? getZoneColor(liveA8) : 'var(--text-secondary)'};">${liveA8.toFixed(2)} m/s²</div>
+              <span class="log-tag">Minggu ke-1</span>
+            </div>
+          </div>`;
+      }
     }
 
-    function exportCSV() {
-      const rows = [
-        ["Perangkat", "Periode", "Nilai_A8_ms2", "Batas_NAB_ms2", "Status"],
-        ["GRIPTERA-001", "Harian", liveDaily.toFixed(2), "5.00", liveDaily >= 5 ? "BAHAYA" : (liveDaily >= 2.5 ? "WASPADA" : "AMAN")],
-        ["GRIPTERA-001", "Mingguan", liveWeekly.toFixed(2), "5.00", liveWeekly >= 5 ? "BAHAYA" : (liveWeekly >= 2.5 ? "WASPADA" : "AMAN")],
-        ["GRIPTERA-001", "Bulanan", liveMonthly.toFixed(2), "5.00", liveMonthly >= 5 ? "BAHAYA" : (liveMonthly >= 2.5 ? "WASPADA" : "AMAN")]
-      ];
-      const csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.join(",")).join("\n");
-      const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", "Laporan_Paparan_Getaran_GRIPTERA001.csv");
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+    // =========================================================================
+    // GENERATOR FILE EXCEL (.XLSX) NATIVE LENGKAP DENGAN 3 TABEL & 3 GRAFIK
+    // =========================================================================
+    function escXml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
     }
 
-    initHero(liveDaily);
+    function buildChartXml(chartTitle, seriesName, catFormula, valFormula, labels, values, barHexColor, axId1, axId2) {
+      const strPts = labels.map((lbl, idx) => `<c:pt idx="${idx}"><c:v>${escXml(lbl)}</c:v></c:pt>`).join('');
+      const numPts = values.map((val, idx) => `<c:pt idx="${idx}"><c:v>${Number(val).toFixed(2)}</c:v></c:pt>`).join('');
+
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <c:lang val="id-ID"/>
+  <c:chart>
+    <c:title>
+      <c:tx>
+        <c:rich>
+          <a:bodyPr/>
+          <a:lstStyle/>
+          <a:p>
+            <a:pPr><a:defRPr sz="1100" b="1"/></a:pPr>
+            <a:r><a:rPr lang="id-ID" sz="1100" b="1"/><a:t>${escXml(chartTitle)}</a:t></a:r>
+          </a:p>
+        </c:rich>
+      </c:tx>
+      <c:overlay val="0"/>
+    </c:title>
+    <c:autoTitleDeleted val="0"/>
+    <c:plotArea>
+      <c:layout/>
+      <c:barChart>
+        <c:barDir val="col"/>
+        <c:grouping val="clustered"/>
+        <c:varyColors val="0"/>
+        <c:ser>
+          <c:idx val="0"/>
+          <c:order val="0"/>
+          <c:tx><c:v>${escXml(seriesName)}</c:v></c:tx>
+          <c:spPr>
+            <a:solidFill><a:srgbClr val="${barHexColor}"/></a:solidFill>
+          </c:spPr>
+          <c:cat>
+            <c:strRef>
+              <c:f>${catFormula}</c:f>
+              <c:strCache>
+                <c:ptCount val="${labels.length}"/>
+                ${strPts}
+              </c:strCache>
+            </c:strRef>
+          </c:cat>
+          <c:val>
+            <c:numRef>
+              <c:f>${valFormula}</c:f>
+              <c:numCache>
+                <c:formatCode>0.00</c:formatCode>
+                <c:ptCount val="${values.length}"/>
+                ${numPts}
+              </c:numCache>
+            </c:numRef>
+          </c:val>
+        </c:ser>
+        <c:axId val="${axId1}"/>
+        <c:axId val="${axId2}"/>
+      </c:barChart>
+      <c:catAx>
+        <c:axId val="${axId1}"/>
+        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        <c:delete val="0"/>
+        <c:axPos val="b"/>
+        <c:tickLblPos val="nextTo"/>
+        <c:crossAx val="${axId2}"/>
+        <c:crosses val="autoZero"/>
+        <c:auto val="1"/>
+        <c:lblAlgn val="ctr"/>
+        <c:lblOffset val="100"/>
+      </c:catAx>
+      <c:valAx>
+        <c:axId val="${axId2}"/>
+        <c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling>
+        <c:delete val="0"/>
+        <c:axPos val="l"/>
+        <c:majorGridlines/>
+        <c:numFmt formatCode="0.00" sourceLinked="0"/>
+        <c:tickLblPos val="nextTo"/>
+        <c:crossAx val="${axId1}"/>
+        <c:crosses val="autoZero"/>
+        <c:crossBetween val="between"/>
+      </c:valAx>
+    </c:plotArea>
+    <c:legend>
+      <c:legendPos val="b"/>
+      <c:overlay val="0"/>
+    </c:legend>
+    <c:plotVisOnly val="1"/>
+  </c:chart>
+</c:chartSpace>`;
+    }
+
+    async function exportExcelWithCharts() {
+      const btn = document.getElementById('btnExport');
+      const btnText = document.getElementById('btnExportText');
+      btn.disabled = true;
+      btnText.innerText = "Menyusun Tabel & Grafik Excel...";
+
+      try {
+        if (typeof JSZip === 'undefined') {
+          throw new Error("Pustaka JSZip belum termuat.");
+        }
+
+        const zip = new JSZip();
+
+        // Siapkan baris data untuk 3 Tabel (Harian, Mingguan, Bulanan)
+        const dailyData = sessionLogs.length > 0
+          ? sessionLogs.map(s => ({
+              no: s.idx,
+              label: s.range,
+              durasi: s.mins,
+              status: getZoneStatusText(s.ahv),
+              nilai: Number(s.ahv.toFixed(2))
+            }))
+          : [{ no: 1, label: "Standby (Belum Ada Getaran)", durasi: 0, status: "STANDBY", nilai: 0.00 }];
+
+        const weeklyData = weeklyLabels.map((lbl, idx) => ({
+          no: idx + 1,
+          label: lbl,
+          durasi: idx === 0 ? totalActiveMins : 0,
+          status: idx === 0 ? getZoneStatusText(liveA8) : "BELUM ADA DATA",
+          nilai: Number(weeklyValues[idx].toFixed(2))
+        }));
+
+        const monthlyData = monthlyLabels.map((lbl, idx) => ({
+          no: idx + 1,
+          label: lbl,
+          durasi: idx === 0 ? totalActiveMins : 0,
+          status: idx === 0 ? getZoneStatusText(liveA8) : "BELUM ADA DATA",
+          nilai: Number(monthlyValues[idx].toFixed(2))
+        }));
+
+        // Helper pembuat baris XML Worksheet
+        let rowsXml = "";
+        let rIdx = 1;
+
+        function addRow(cells) {
+          const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+          let cXml = "";
+          cells.forEach((cell, idx) => {
+            if (cell === null || cell === undefined) return;
+            const ref = `${cols[idx]}${rIdx}`;
+            const style = cell.s || 0;
+            if (typeof cell.v === 'number') {
+              cXml += `<c r="${ref}" s="${style}" t="n"><v>${cell.v}</v></c>`;
+            } else {
+              cXml += `<c r="${ref}" s="${style}" t="inlineStr"><is><t>${escXml(cell.v)}</t></is></c>`;
+            }
+          });
+          rowsXml += `<row r="${rIdx}">${cXml}</row>`;
+          rIdx++;
+        }
+
+        // Judul Laporan & Ringkasan K3
+        addRow([{ v: "LAPORAN AUDIT PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA-001", s: 1 }]);
+        addRow([{ v: `Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${dateStr} ${timeStr} WIB`, s: 0 }]);
+        addRow([
+          { v: "A(8) Kumulatif:", s: 2 },
+          { v: Number(liveA8.toFixed(2)), s: 4 },
+          { v: "m/s2 (NAB 5.0)", s: 3 },
+          { v: "Dosis Harian:", s: 2 },
+          { v: `${liveDose.toFixed(1)}% (Sisa ${liveA8 >= 5 ? 0 : liveRem} Mnt)`, s: 3 }
+        ]);
+        addRow([]); // Baris 4 kosong
+
+        // --- TABEL 1: HARIAN ---
+        addRow([{ v: "1. TABEL PAPARAN HARIAN (KRONOLOGI SESI GETARAN)", s: 1 }]);
+        addRow([
+          { v: "No", s: 2 },
+          { v: "Rentang Waktu", s: 2 },
+          { v: "Durasi (Menit)", s: 2 },
+          { v: "Kategori Paparan", s: 2 },
+          { v: "Getaran ahv (m/s2)", s: 2 }
+        ]);
+        const dailyStartRow = rIdx;
+        dailyData.forEach(d => {
+          addRow([
+            { v: d.no, s: 3 },
+            { v: d.label, s: 3 },
+            { v: d.durasi, s: 3 },
+            { v: d.status, s: 3 },
+            { v: d.nilai, s: 4 }
+          ]);
+        });
+        const dailyEndRow = rIdx - 1;
+        addRow([]);
+
+        // --- TABEL 2: MINGGUAN ---
+        addRow([{ v: "2. TABEL REKAPITULASI MINGGUAN (SIKLUS 7 HARI)", s: 1 }]);
+        addRow([
+          { v: "No", s: 2 },
+          { v: "Hari Kerja", s: 2 },
+          { v: "Total Durasi (Menit)", s: 2 },
+          { v: "Status K3", s: 2 },
+          { v: "Paparan A(8) (m/s2)", s: 2 }
+        ]);
+        const weeklyStartRow = rIdx;
+        weeklyData.forEach(w => {
+          addRow([
+            { v: w.no, s: 3 },
+            { v: w.label, s: 3 },
+            { v: w.durasi, s: 3 },
+            { v: w.status, s: 3 },
+            { v: w.nilai, s: 4 }
+          ]);
+        });
+        const weeklyEndRow = rIdx - 1;
+        addRow([]);
+
+        // --- TABEL 3: BULANAN ---
+        addRow([{ v: "3. TABEL REKAPITULASI BULANAN (ROLLING 30 HARI)", s: 1 }]);
+        addRow([
+          { v: "No", s: 2 },
+          { v: "Periode Minggu", s: 2 },
+          { v: "Total Durasi (Menit)", s: 2 },
+          { v: "Status K3", s: 2 },
+          { v: "Paparan A(8) (m/s2)", s: 2 }
+        ]);
+        const monthlyStartRow = rIdx;
+        monthlyData.forEach(m => {
+          addRow([
+            { v: m.no, s: 3 },
+            { v: m.label, s: 3 },
+            { v: m.durasi, s: 3 },
+            { v: m.status, s: 3 },
+            { v: m.nilai, s: 4 }
+          ]);
+        });
+        const monthlyEndRow = rIdx - 1;
+
+        // 1. [Content_Types].xml
+        zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+  <Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+  <Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+  <Override PartName="/xl/charts/chart3.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+</Types>`);
+
+        // 2. _rels/.rels
+        zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`);
+
+        // 3. xl/workbook.xml
+        zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Laporan_Audit_K3" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`);
+
+        // 4. xl/_rels/workbook.xml.rels
+        zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`);
+
+        // 5. xl/styles.xml (Header Kuning Safety #FACC15, Border Rapi, Format Angka 0.00)
+        zip.file("xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="3">
+    <font><sz val="10"/><name val="Calibri"/></font>
+    <font><b/><sz val="12"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF09090B"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFACC15"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFD4D4D8"/></left>
+      <right style="thin"><color rgb="FFD4D4D8"/></right>
+      <top style="thin"><color rgb="FFD4D4D8"/></top>
+      <bottom style="thin"><color rgb="FFD4D4D8"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="5">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+    <xf numFmtId="2" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>
+  </cellXfs>
+</styleSheet>`);
+
+        // 6. xl/worksheets/sheet1.xml
+        zip.file("xl/worksheets/sheet1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <cols>
+    <col min="1" max="1" width="6" customWidth="1"/>
+    <col min="2" max="2" width="24" customWidth="1"/>
+    <col min="3" max="3" width="18" customWidth="1"/>
+    <col min="4" max="4" width="20" customWidth="1"/>
+    <col min="5" max="5" width="22" customWidth="1"/>
+    <col min="6" max="6" width="3" customWidth="1"/>
+  </cols>
+  <sheetData>${rowsXml}</sheetData>
+  <drawing r:id="rId1"/>
+</worksheet>`);
+
+        // 7. xl/worksheets/_rels/sheet1.xml.rels
+        zip.file("xl/worksheets/_rels/sheet1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>`);
+
+        // 8. xl/drawings/drawing1.xml (Menempatkan 3 Grafik Batang di Kolom G-M sejajar tabel)
+        zip.file("xl/drawings/drawing1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <xdr:twoCellAnchor>
+    <xdr:from><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+    <xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+    <xdr:graphicFrame macro="">
+      <xdr:nvGraphicFramePr>
+        <xdr:cNvPr id="2" name="Grafik Harian"/>
+        <xdr:cNvGraphicFramePr/>
+      </xdr:nvGraphicFramePr>
+      <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+      <a:graphic>
+        <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId1"/>
+        </a:graphicData>
+      </a:graphic>
+    </xdr:graphicFrame>
+    <xdr:clientData/>
+  </xdr:twoCellAnchor>
+  <xdr:twoCellAnchor>
+    <xdr:from><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>17</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+    <xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>29</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+    <xdr:graphicFrame macro="">
+      <xdr:nvGraphicFramePr>
+        <xdr:cNvPr id="3" name="Grafik Mingguan"/>
+        <xdr:cNvGraphicFramePr/>
+      </xdr:nvGraphicFramePr>
+      <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+      <a:graphic>
+        <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId2"/>
+        </a:graphicData>
+      </a:graphic>
+    </xdr:graphicFrame>
+    <xdr:clientData/>
+  </xdr:twoCellAnchor>
+  <xdr:twoCellAnchor>
+    <xdr:from><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>30</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+    <xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>42</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+    <xdr:graphicFrame macro="">
+      <xdr:nvGraphicFramePr>
+        <xdr:cNvPr id="4" name="Grafik Bulanan"/>
+        <xdr:cNvGraphicFramePr/>
+      </xdr:nvGraphicFramePr>
+      <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+      <a:graphic>
+        <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId3"/>
+        </a:graphicData>
+      </a:graphic>
+    </xdr:graphicFrame>
+    <xdr:clientData/>
+  </xdr:twoCellAnchor>
+</xdr:wsDr>`);
+
+        // 9. xl/drawings/_rels/drawing1.xml.rels
+        zip.file("xl/drawings/_rels/drawing1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart2.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart3.xml"/>
+</Relationships>`);
+
+        // 10. Tiga File Grafik Batang Native Excel (Harian, Mingguan, Bulanan)
+        zip.file("xl/charts/chart1.xml", buildChartXml(
+          "Grafik 1: Intensitas Getaran Harian (ahv)",
+          "Getaran ahv (m/s2)",
+          `Laporan_Audit_K3!$B$${dailyStartRow}:$B$${dailyEndRow}`,
+          `Laporan_Audit_K3!$E$${dailyStartRow}:$E$${dailyEndRow}`,
+          dailyData.map(d => d.label),
+          dailyData.map(d => d.nilai),
+          "EAB308", 1001, 1002
+        ));
+
+        zip.file("xl/charts/chart2.xml", buildChartXml(
+          "Grafik 2: Rekap Paparan Mingguan A(8)",
+          "Paparan A(8) (m/s2)",
+          `Laporan_Audit_K3!$B$${weeklyStartRow}:$B$${weeklyEndRow}`,
+          `Laporan_Audit_K3!$E$${weeklyStartRow}:$E$${weeklyEndRow}`,
+          weeklyData.map(w => w.label),
+          weeklyData.map(w => w.nilai),
+          "10B981", 2001, 2002
+        ));
+
+        zip.file("xl/charts/chart3.xml", buildChartXml(
+          "Grafik 3: Rekap Paparan Bulanan A(8)",
+          "Paparan A(8) (m/s2)",
+          `Laporan_Audit_K3!$B$${monthlyStartRow}:$B$${monthlyEndRow}`,
+          `Laporan_Audit_K3!$E$${monthlyStartRow}:$E$${monthlyEndRow}`,
+          monthlyData.map(m => m.label),
+          monthlyData.map(m => m.nilai),
+          "F59E0B", 3001, 3002
+        ));
+
+        // Generate Blob dan Trigger Download
+        const blob = await zip.generateAsync({
+          type: "blob",
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        });
+
+        const fileDate = now.toISOString().slice(0, 10);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Laporan_Audit_HAVS_GRIPTERA001_${fileDate}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert("Gagal membuat file Excel: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btnText.innerText = "Unduh Laporan Excel (.XLSX) + Grafik";
+      }
+    }
+
+    initHero();
     renderPeriod('harian');
   </script>
 </body>
