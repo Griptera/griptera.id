@@ -276,9 +276,16 @@ h2{font-size:13.5px;font-weight:700;line-height:1.3;letter-spacing:-0.01em}
 .stat-row strong{font-size:12.5px;font-weight:700;text-align:right}
 #remVal{color:var(--text)}
 
-/* Smooth Segmented Tabs with Sliding Pill Glider */
+/* Swipeable Period Column (Instagram-like horizontal gesture) */
+.swipe-col{
+  touch-action:pan-y;
+  user-select:none;
+  -webkit-user-select:none;
+}
+
+/* Smooth Segmented Tabs with Real-Time Sliding Pill Glider */
 .tabs{
-  --tab-idx:0;
+  --tab-progress:0;
   position:relative;
   display:grid;grid-template-columns:repeat(3,1fr);
   background:var(--card);border:1px solid var(--line);
@@ -290,10 +297,13 @@ h2{font-size:13.5px;font-weight:700;line-height:1.3;letter-spacing:-0.01em}
   width:calc((100% - 12px) / 3);
   border-radius:8px;
   background:var(--accent);
-  transform:translateX(calc(var(--tab-idx) * (100% + 3px)));
+  transform:translateX(calc(var(--tab-progress) * (100% + 3px)));
   transition:transform .34s cubic-bezier(.22,1,.36,1);
   pointer-events:none;
   z-index:0;
+}
+.tabs.is-dragging .tab-glider{
+  transition:none;
 }
 .tab{
   position:relative;z-index:1;
@@ -307,21 +317,37 @@ h2{font-size:13.5px;font-weight:700;line-height:1.3;letter-spacing:-0.01em}
 .tab[aria-selected=true]{color:#09090b;font-weight:700}
 button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
-/* Smooth Content Transition on Tab Switch */
-@keyframes panelGlideNext{
-  from{opacity:.25;transform:translateX(14px)}
-  to{opacity:1;transform:translateX(0)}
+/* Instagram-Style Horizontal Pager Viewport */
+.swipe-viewport{
+  width:100%;
+  overflow:hidden;
+  transition:height .3s cubic-bezier(.22,1,.36,1);
 }
-@keyframes panelGlidePrev{
-  from{opacity:.25;transform:translateX(-14px)}
-  to{opacity:1;transform:translateX(0)}
+.swipe-viewport.is-dragging{
+  transition:none;
 }
-.panel-glide-next{animation:panelGlideNext .28s cubic-bezier(.22,1,.36,1)}
-.panel-glide-prev{animation:panelGlidePrev .28s cubic-bezier(.22,1,.36,1)}
+.swipe-track{
+  display:flex;
+  width:300%;
+  align-items:flex-start;
+  transform:translate3d(0%,0,0);
+  transition:transform .34s cubic-bezier(.22,1,.36,1);
+  will-change:transform;
+}
+.swipe-track.is-dragging{
+  transition:none;
+}
+.swipe-pane{
+  width:33.333333%;
+  flex:0 0 33.333333%;
+  display:grid;
+  gap:10px;
+  min-width:0;
+}
 
 @media (prefers-reduced-motion:reduce){
-  .tab-glider{transition:none}
-  .cal-popover.open,.anim-next,.anim-prev,.anim-fade,.panel-glide-next,.panel-glide-prev{animation:calFade .1s linear}
+  .tab-glider,.swipe-track,.swipe-viewport{transition:none!important}
+  .cal-popover.open,.anim-next,.anim-prev,.anim-fade{animation:calFade .1s linear}
 }
 
 /* Line Chart */
@@ -342,15 +368,15 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .val span{display:block;font-size:10.5px;font-weight:600}
 
 /* Download Button */
-#btnExport{
+.btn-export{
   width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
   background:var(--accent);color:#09090b;border:0;border-radius:11px;
   padding:11px 14px;font:700 13px/1 'Plus Jakarta Sans',sans-serif;cursor:pointer;
   transition:background .15s,transform .1s,opacity .15s;
 }
-#btnExport:hover:not(:disabled){background:var(--accent-hover)}
-#btnExport:active{transform:scale(.99)}
-#btnExport:disabled{opacity:.6;cursor:wait}
+.btn-export:hover:not(:disabled){background:var(--accent-hover)}
+.btn-export:active{transform:scale(.99)}
+.btn-export:disabled{opacity:.6;cursor:wait}
 footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
 
 @media (min-width:820px){
@@ -471,35 +497,90 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
     </section>
   </div>
 
-  <div class="col">
+  <!-- Swipeable Column: Harian/Mingguan/Bulanan + Grafik Paparan + Catatan Paparan + Unduh Data -->
+  <div class="col swipe-col" id="swipeRegion">
     <nav class="tabs" id="periodTabs" role="tablist">
       <div class="tab-glider" id="tabGlider" aria-hidden="true"></div>
-      <button class="tab" role="tab" aria-selected="true" onclick="renderPeriod('harian',this)">Harian</button>
-      <button class="tab" role="tab" aria-selected="false" onclick="renderPeriod('mingguan',this)">Mingguan</button>
-      <button class="tab" role="tab" aria-selected="false" onclick="renderPeriod('bulanan',this)">Bulanan</button>
+      <button type="button" class="tab" role="tab" aria-selected="true" data-tab-idx="0" onclick="selectTabByIndex(0)">Harian</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab-idx="1" onclick="selectTabByIndex(1)">Mingguan</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab-idx="2" onclick="selectTabByIndex(2)">Bulanan</button>
     </nav>
 
-    <section class="card">
-      <div id="chartPanel">
-        <div class="head">
-          <h2 id="chartTitle">Grafik paparan harian</h2>
-          <span class="meta" id="chartUnit">ahv (m/s²)</span>
+    <div class="swipe-viewport" id="swipeViewport">
+      <div class="swipe-track" id="swipeTrack">
+        <!-- Pane 0: Harian -->
+        <div class="swipe-pane" id="pane-harian" role="tabpanel">
+          <section class="card">
+            <div class="head">
+              <h2>Grafik Paparan Harian</h2>
+              <span class="meta">ahv (m/s²)</span>
+            </div>
+            <div class="chart-wrap" id="chartBars-harian"></div>
+          </section>
+
+          <section class="card">
+            <div class="head">
+              <h2>Catatan Paparan</h2>
+              <span class="meta">Harian</span>
+            </div>
+            <div id="logList-harian"></div>
+          </section>
+
+          <button type="button" class="btn-export" onclick="exportExcelWithCharts()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            <span class="btn-export-text">Unduh Data</span>
+          </button>
         </div>
-        <div class="chart-wrap" id="chartBars"></div>
-      </div>
-    </section>
 
-    <section class="card">
-      <div id="logPanel">
-        <div class="head"><h2 id="logTitle">Catatan paparan</h2><span class="meta" id="logMeta">Harian</span></div>
-        <div id="logList"></div>
-      </div>
-    </section>
+        <!-- Pane 1: Mingguan -->
+        <div class="swipe-pane" id="pane-mingguan" role="tabpanel">
+          <section class="card">
+            <div class="head">
+              <h2>Grafik Paparan Mingguan</h2>
+              <span class="meta">A(8) m/s²</span>
+            </div>
+            <div class="chart-wrap" id="chartBars-mingguan"></div>
+          </section>
 
-    <button id="btnExport" onclick="exportExcelWithCharts()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-      <span id="btnText">Unduh Data</span>
-    </button>
+          <section class="card">
+            <div class="head">
+              <h2>Catatan Paparan</h2>
+              <span class="meta">Mingguan</span>
+            </div>
+            <div id="logList-mingguan"></div>
+          </section>
+
+          <button type="button" class="btn-export" onclick="exportExcelWithCharts()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            <span class="btn-export-text">Unduh Data</span>
+          </button>
+        </div>
+
+        <!-- Pane 2: Bulanan -->
+        <div class="swipe-pane" id="pane-bulanan" role="tabpanel">
+          <section class="card">
+            <div class="head">
+              <h2>Grafik Paparan Bulanan</h2>
+              <span class="meta">A(8) m/s²</span>
+            </div>
+            <div class="chart-wrap" id="chartBars-bulanan"></div>
+          </section>
+
+          <section class="card">
+            <div class="head">
+              <h2>Catatan Paparan</h2>
+              <span class="meta">Bulanan</span>
+            </div>
+            <div id="logList-bulanan"></div>
+          </section>
+
+          <button type="button" class="btn-export" onclick="exportExcelWithCharts()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            <span class="btn-export-text">Unduh Data</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <footer>GRIPTERA · Standar ISO 5349-1 & Permenaker No. 5/2018</footer>
@@ -510,7 +591,7 @@ const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const num = k => Math.max(0, parseFloat(q.get(k)) || 0);
 
-const STORAGE_KEY = 'griptera_history_v1';
+const STORAGE_KEY = 'griptera_history_v2';
 
 /* ─── Lenis Smooth Scroll ──────────────────────────────────── */
 let lenis = null;
@@ -687,7 +768,9 @@ function parseActiveSessions(raw) {
   });
 }
 
-const historyStore = loadHistoryStore();
+// Mulai dengan data awal 0 semua bila tidak ada parameter data yang dikirim
+const hasIncomingParams = q.has('s') || q.has('d') || q.has('p') || q.has('r');
+const historyStore = hasIncomingParams ? loadHistoryStore() : {};
 
 let initialSessions = parseActiveSessions(q.get('s') || '');
 const rawD = num('d');
@@ -700,7 +783,6 @@ if (!initialSessions.length && rawD > 0) {
   }];
 }
 
-const hasIncomingParams = q.has('s') || q.has('d') || q.has('p') || q.has('r');
 const targetParamDate = q.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(q.get('date')) ? q.get('date') : todayKey;
 
 if (hasIncomingParams) {
@@ -711,15 +793,17 @@ if (hasIncomingParams) {
   const dose = q.has('p') ? num('p') : (a8 ** 2 / 25) * 100;
   const rem = q.has('r') ? Math.max(0, parseInt(q.get('r'), 10) || 0) : 480;
   const mins = initialSessions.reduce((a, s) => a + s.mins, 0);
-  historyStore[targetParamDate] = {
-    sessions: initialSessions,
-    a8,
-    dose,
-    rem,
-    totalMins: mins,
-    syncedAt: timeStr
-  };
-  saveHistoryStore(historyStore);
+  if (a8 > 0 || initialSessions.length > 0) {
+    historyStore[targetParamDate] = {
+      sessions: initialSessions,
+      a8,
+      dose,
+      rem,
+      totalMins: mins,
+      syncedAt: timeStr
+    };
+    saveHistoryStore(historyStore);
+  }
 }
 
 // Calendar & Chart State
@@ -729,7 +813,6 @@ let calNavView = 'days';
 let calDirection = 0;
 let yearAnchor = displayedMonth.getFullYear();
 let pendingFocusKey = null;
-let currentPeriod = 'harian';
 let currentTabIdx = 0;
 
 // Active dashboard state
@@ -813,7 +896,7 @@ function buildPeriodArrays(baseKey) {
     periodRange: `${wDays[0].dateLabel} – ${wDays[6].dateLabel}`
   };
 
-  // 2. Bulanan (Mulai minggu pertama kali alat digunakan)
+  // 2. Bulanan (0 semua jika belum ada riwayat pemakaian)
   const firstUsedDate = getFirstDeviceUsageDate();
   const mWeeks = [];
 
@@ -955,7 +1038,8 @@ function loadDateData(dateKey) {
   monthlySummary = periods.mSummary;
 
   initHero();
-  renderPeriod(currentPeriod);
+  renderAllPeriodPanes();
+  syncSwipePosition(currentTabIdx, false);
   renderCalendar();
 }
 
@@ -1263,7 +1347,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ─── Scale-Adaptive Line Chart ─────────────────────────────── */
-function drawLineChart(points, digits, mode = 'harian') {
+function buildLineChartSvg(points, digits, mode = 'harian') {
   const W = 420, H = 152;
   const padL = 38, padR = 14, padT = 24, padB = 26;
   const innerPadL = 10, innerPadR = 16;
@@ -1378,10 +1462,13 @@ function drawLineChart(points, digits, mode = 'harian') {
     <text x="${c.x}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="${xLabelSize}" font-weight="600" font-family="${fontStack}">${c.label}</text>
   `).join('');
 
-  $('chartBars').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik paparan">
+  const strokeGradId = `vibStrokeGrad-${mode}`;
+  const areaGradId = `vibAreaGrad-${mode}`;
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik Paparan ${mode}">
       <defs>
-        <linearGradient id="vibStrokeGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
+        <linearGradient id="${strokeGradId}" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
           <stop offset="0%" stop-color="var(--danger)"/>
           <stop offset="${s5a}%" stop-color="var(--danger)"/>
           <stop offset="${s5b}%" stop-color="var(--warn)"/>
@@ -1389,7 +1476,7 @@ function drawLineChart(points, digits, mode = 'harian') {
           <stop offset="${s25b}%" stop-color="var(--safe)"/>
           <stop offset="100%" stop-color="var(--safe)"/>
         </linearGradient>
-        <linearGradient id="vibAreaGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
+        <linearGradient id="${areaGradId}" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
           <stop offset="0%" stop-color="var(--danger)" stop-opacity="0.22"/>
           <stop offset="${s5a}%" stop-color="var(--danger)" stop-opacity="0.16"/>
           <stop offset="${s5b}%" stop-color="var(--warn)" stop-opacity="0.14"/>
@@ -1399,8 +1486,8 @@ function drawLineChart(points, digits, mode = 'harian') {
         </linearGradient>
       </defs>
       ${refLines}
-      ${areaPts ? `<polygon points="${areaPts}" fill="url(#vibAreaGrad)"/>` : ''}
-      <polyline points="${linePts}" fill="none" stroke="url(#vibStrokeGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      ${areaPts ? `<polygon points="${areaPts}" fill="url(#${areaGradId})"/>` : ''}
+      <polyline points="${linePts}" fill="none" stroke="url(#${strokeGradId})" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
       ${pointDots}
       ${valTexts}
       ${xTicksAndTexts}
@@ -1413,84 +1500,232 @@ const logRow = (title, note, val, tag) => {
   return `<div class="row"><div><div class="row-title">${title}</div><div class="meta">${note}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${tag}</span></div></div>`;
 };
 
-function triggerSmoothPanelGlide(dir) {
-  if (!dir) return;
-  const cls = dir > 0 ? 'panel-glide-next' : 'panel-glide-prev';
-  ['chartPanel', 'logPanel'].forEach(id => {
-    const el = $(id);
-    if (!el) return;
-    el.classList.remove('panel-glide-next', 'panel-glide-prev');
-    void el.offsetWidth;
-    el.classList.add(cls);
-  });
+function renderAllPeriodPanes() {
+  // 1. Harian
+  const endLabel = selectedDateKey === todayKey ? timeStr : 'Selesai';
+  const dailyPts = sessions.length
+    ? sessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
+    : [{ label: 'Awal', endLabel, val: 0 }];
+  $('chartBars-harian').innerHTML = buildLineChartSvg(dailyPts, 2, 'harian');
+  $('logList-harian').innerHTML = sessions.length
+    ? sessions.map(s => logRow(
+        s.range,
+        `Sesi ${s.idx} · Durasi ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}`,
+        s.ahv,
+        statusLabel(s.ahv)
+      )).join('')
+    : logRow(
+        selectedDateKey === todayKey ? 'Belum ada paparan' : `Tidak ada paparan (${activeDateStr})`,
+        'Tidak ada aktivitas getaran',
+        0,
+        'Standby'
+      );
+
+  // 2. Mingguan
+  $('chartBars-mingguan').innerHTML = buildLineChartSvg(
+    weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })),
+    2,
+    'mingguan'
+  );
+  $('logList-mingguan').innerHTML = weekDaysData.map(d => logRow(
+    d.seqLabel,
+    d.hasData ? `${d.dateLabel} · Durasi ${d.mins} menit` : `${d.dateLabel} · Tidak ada paparan`,
+    d.a8,
+    statusLabel(d.a8)
+  )).join('');
+
+  // 3. Bulanan
+  $('chartBars-bulanan').innerHTML = buildLineChartSvg(
+    monthWeeksData.map(w => ({ label: w.seqLabel, val: w.a8 })),
+    2,
+    'bulanan'
+  );
+  $('logList-bulanan').innerHTML = monthWeeksData.map(w => logRow(
+    w.seqLabel,
+    w.dateNote,
+    w.a8,
+    statusLabel(w.a8)
+  )).join('');
+
+  updateViewportHeight(false);
 }
 
-function renderPeriod(key, btn) {
-  const tabMap = { harian: 0, mingguan: 1, bulanan: 2 };
-  const nextIdx = tabMap[key] ?? 0;
-  const dir = nextIdx - currentTabIdx;
-  currentTabIdx = nextIdx;
-  currentPeriod = key;
+/* ─── Instagram-Style Horizontal Pager & Tab Sync ──────────── */
+const PANE_IDS = ['pane-harian', 'pane-mingguan', 'pane-bulanan'];
 
-  const tabsEl = $('periodTabs');
-  if (tabsEl) tabsEl.style.setProperty('--tab-idx', nextIdx);
-
-  if (btn) {
-    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === btn));
-    triggerSmoothPanelGlide(dir);
+function updateViewportHeight(animate = true) {
+  const viewport = $('swipeViewport');
+  const activePane = $(PANE_IDS[currentTabIdx]);
+  if (!viewport || !activePane) return;
+  if (!animate) viewport.classList.add('is-dragging');
+  const h = activePane.offsetHeight;
+  if (h > 0) viewport.style.height = `${h}px`;
+  if (!animate) {
+    void viewport.offsetWidth;
+    viewport.classList.remove('is-dragging');
   }
-
-  const titles = {
-    harian: ['Grafik paparan harian', 'ahv (m/s²)', 'Catatan paparan', 'Harian'],
-    mingguan: ['Grafik paparan mingguan', 'A(8) m/s²', 'Catatan paparan', 'Mingguan'],
-    bulanan: ['Grafik paparan bulanan', 'A(8) m/s²', 'Catatan paparan', 'Bulanan']
-  }[key];
-  ['chartTitle', 'chartUnit', 'logTitle', 'logMeta'].forEach((id, i) => $(id).textContent = titles[i]);
-
-  if (key === 'harian') {
-    const endLabel = selectedDateKey === todayKey ? timeStr : 'Selesai';
-    const pts = sessions.length
-      ? sessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
-      : [{ label: 'Awal', endLabel, val: 0 }];
-    drawLineChart(pts, 2, 'harian');
-
-    $('logList').innerHTML = sessions.length
-      ? sessions.map(s => logRow(
-          s.range,
-          `Sesi ${s.idx} · Durasi ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}`,
-          s.ahv,
-          statusLabel(s.ahv)
-        )).join('')
-      : logRow(
-          selectedDateKey === todayKey ? 'Belum ada paparan' : `Tidak ada paparan (${activeDateStr})`,
-          'Tidak ada aktivitas getaran',
-          0,
-          'Standby'
-        );
-  } else if (key === 'mingguan') {
-    drawLineChart(weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })), 2, 'mingguan');
-
-    $('logList').innerHTML = weekDaysData.map(d => logRow(
-      d.seqLabel,
-      d.hasData ? `${d.dateLabel} · Durasi ${d.mins} menit` : `${d.dateLabel} · Tidak ada paparan`,
-      d.a8,
-      statusLabel(d.a8)
-    )).join('');
-  } else {
-    drawLineChart(monthWeeksData.map(w => ({ label: w.seqLabel, val: w.a8 })), 2, 'bulanan');
-
-    $('logList').innerHTML = monthWeeksData.map(w => logRow(
-      w.seqLabel,
-      w.dateNote,
-      w.a8,
-      statusLabel(w.a8)
-    )).join('');
-  }
-
   if (lenis) lenis.resize();
 }
 
-/* ─── Excel Export (Native OOXML Charts with Explicit Dimensions) ─── */
+function syncSwipePosition(idx, animate = true) {
+  currentTabIdx = clamp(idx, 0, 2);
+  const tabsEl = $('periodTabs');
+  const track = $('swipeTrack');
+  if (!tabsEl || !track) return;
+
+  if (!animate) {
+    tabsEl.classList.add('is-dragging');
+    track.classList.add('is-dragging');
+  } else {
+    tabsEl.classList.remove('is-dragging');
+    track.classList.remove('is-dragging');
+  }
+
+  tabsEl.style.setProperty('--tab-progress', currentTabIdx);
+  track.style.transform = `translate3d(${-currentTabIdx * (100 / 3)}%, 0, 0)`;
+
+  document.querySelectorAll('#periodTabs .tab').forEach((t, i) => {
+    t.setAttribute('aria-selected', String(i === currentTabIdx));
+  });
+
+  if (!animate) {
+    void track.offsetWidth;
+    tabsEl.classList.remove('is-dragging');
+    track.classList.remove('is-dragging');
+  }
+  updateViewportHeight(animate);
+}
+
+function selectTabByIndex(idx) {
+  syncSwipePosition(idx, true);
+}
+
+(function initInstagramSwipe() {
+  const region = $('swipeRegion');
+  const viewport = $('swipeViewport');
+  const track = $('swipeTrack');
+  const tabsEl = $('periodTabs');
+  if (!region || !viewport || !track || !tabsEl) return;
+
+  let isPointerDown = false;
+  let axisLocked = null; // 'x' | 'y' | null
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let currentProgress = 0;
+
+  const onStart = (x, y) => {
+    isPointerDown = true;
+    axisLocked = null;
+    startX = x;
+    startY = y;
+    startTime = performance.now();
+    currentProgress = currentTabIdx;
+  };
+
+  const onMove = (x, y, preventFn) => {
+    if (!isPointerDown) return;
+    const dx = x - startX;
+    const dy = y - startY;
+
+    if (!axisLocked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.12) {
+        axisLocked = 'x';
+        tabsEl.classList.add('is-dragging');
+        track.classList.add('is-dragging');
+        viewport.classList.add('is-dragging');
+        // Bebaskan tinggi viewport sementara saat menggeser antar-halaman
+        viewport.style.height = 'auto';
+      } else {
+        axisLocked = 'y';
+        return;
+      }
+    }
+
+    if (axisLocked === 'x') {
+      if (preventFn) preventFn();
+      const paneWidth = Math.max(1, viewport.offsetWidth);
+      let rawProgress = currentTabIdx - dx / paneWidth;
+      // Efek rubber-band lembut di batas kiri (Harian) dan kanan (Bulanan)
+      if (rawProgress < 0) rawProgress = rawProgress * 0.28;
+      if (rawProgress > 2) rawProgress = 2 + (rawProgress - 2) * 0.28;
+
+      currentProgress = rawProgress;
+      tabsEl.style.setProperty('--tab-progress', clamp(rawProgress, 0, 2));
+      track.style.transform = `translate3d(${-rawProgress * (100 / 3)}%, 0, 0)`;
+    }
+  };
+
+  const onEnd = (x) => {
+    if (!isPointerDown) return;
+    const wasHorizontal = axisLocked === 'x';
+    isPointerDown = false;
+    axisLocked = null;
+
+    if (!wasHorizontal) return;
+
+    const dx = x - startX;
+    const dt = Math.max(1, performance.now() - startTime);
+    const velocity = dx / dt; // px/ms
+    const paneWidth = Math.max(1, viewport.offsetWidth);
+
+    let nextIdx = currentTabIdx;
+    if (dx < -paneWidth * 0.22 || velocity < -0.38) {
+      nextIdx = Math.min(2, currentTabIdx + 1);
+    } else if (dx > paneWidth * 0.22 || velocity > 0.38) {
+      nextIdx = Math.max(0, currentTabIdx - 1);
+    }
+
+    syncSwipePosition(nextIdx, true);
+  };
+
+  // Touch events (ponsel)
+  region.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    onStart(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+
+  region.addEventListener('touchmove', e => {
+    if (!isPointerDown || e.touches.length !== 1) return;
+    onMove(e.touches[0].clientX, e.touches[0].clientY, () => {
+      if (e.cancelable) e.preventDefault();
+    });
+  }, { passive: false });
+
+  region.addEventListener('touchend', e => {
+    const touch = e.changedTouches && e.changedTouches[0];
+    onEnd(touch ? touch.clientX : startX);
+  }, { passive: true });
+
+  region.addEventListener('touchcancel', () => {
+    if (isPointerDown) {
+      isPointerDown = false;
+      axisLocked = null;
+      syncSwipePosition(currentTabIdx, true);
+    }
+  }, { passive: true });
+
+  // Mouse drag support (desktop)
+  region.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    onStart(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!isPointerDown) return;
+    onMove(e.clientX, e.clientY, () => e.preventDefault());
+  });
+
+  window.addEventListener('mouseup', e => {
+    if (!isPointerDown) return;
+    onEnd(e.clientX);
+  });
+
+  window.addEventListener('resize', () => updateViewportHeight(false));
+})();
+
+/* ─── Excel Export (Compact Charts, Clear X/Y Axes, Color-Coded Points) ─── */
 const NS = 'http://schemas.openxmlformats.org/';
 const REL = NS + 'officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -1498,21 +1733,41 @@ const SHEET = 'Laporan_Audit_K3';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const rels = list => `${HEAD}<Relationships xmlns="${NS}package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
 
-function lineChartXml(title, series, start, data, color, id) {
+// Warna indikator Excel: Tinggi (>= 5.0) = Merah, Sedang (2.5 - 4.99) = Kuning, Rendah (< 2.5) = Hijau
+function excelPointHexColor(val) {
+  if (val >= 5.0) return 'DC2626'; // Merah (Tinggi)
+  if (val >= 2.5) return 'EAB308'; // Kuning (Sedang)
+  return '16A34A'; // Hijau (Rendah)
+}
+
+function lineChartXml(title, series, start, data, defaultColor, id) {
   const end = start + data.length - 1;
   const pts = key => data.map((d, i) => `<c:pt idx="${i}"><c:v>${esc(d[key])}</c:v></c:pt>`).join('');
   const count = `<c:ptCount val="${data.length}"/>`;
-  const axCat = `<c:catAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${id + 1}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>`;
-  const axVal = `<c:valAx><c:axId val="${id + 1}"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="0.00" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${id}"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`;
-  const dLbls = `<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
-  const marker = `<c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker>`;
+
+  const axisLineSpPr = `<c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:ln></c:spPr>`;
+  const gridLineSpPr = `<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E4E4E7"/></a:solidFill></a:ln></c:spPr>`;
+
+  const axCat = `<c:catAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axisLineSpPr}<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"><a:solidFill><a:srgbClr val="27272A"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:crossAx val="${id + 1}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>`;
+
+  const axVal = `<c:valAx><c:axId val="${id + 1}"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines>${gridLineSpPr}</c:majorGridlines><c:numFmt formatCode="0.00" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axisLineSpPr}<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"><a:solidFill><a:srgbClr val="27272A"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:crossAx val="${id}"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`;
+
+  const dLbls = `<c:dLbls><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+
+  // Pewarnaan titik & segmen per-nilai: Tinggi = Merah, Sedang = Kuning, Rendah = Hijau
+  const dPts = data.map((d, i) => {
+    const col = excelPointHexColor(d.nilai);
+    return `<c:dPt><c:idx val="${i}"/><c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker><c:spPr><a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:round/></a:ln></c:spPr></c:dPt>`;
+  }).join('');
+
+  const defaultMarker = `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="${defaultColor}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker>`;
 
   return `${HEAD}<c:chartSpace xmlns:c="${NS}drawingml/2006/chart" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">
 <c:date1904 val="0"/>
 <c:lang val="id-ID"/>
 <c:roundedCorners val="0"/>
 <c:chart>
-<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1100" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="id-ID" sz="1100" b="1"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="id-ID" sz="1000" b="1"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
 <c:autoTitleDeleted val="0"/>
 <c:plotArea>
 <c:layout/>
@@ -1523,10 +1778,11 @@ function lineChartXml(title, series, start, data, color, id) {
 <c:idx val="0"/>
 <c:order val="0"/>
 <c:tx><c:v>${esc(series)}</c:v></c:tx>
-<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:round/></a:ln></c:spPr>
-${marker}
+<c:spPr><a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="${defaultColor}"/></a:solidFill><a:round/></a:ln></c:spPr>
+${defaultMarker}
+${dPts}
 ${dLbls}
-<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:strRef></c:cat>
+<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:cat>
 <c:val><c:numRef><c:f>${SHEET}!$E$${start}:$E$${end}</c:f><c:numCache><c:formatCode>0.00</c:formatCode>${count}${pts('nilai')}</c:numCache></c:numRef></c:val>
 <c:smooth val="0"/>
 </c:ser>
@@ -1548,9 +1804,11 @@ ${axVal}
 }
 
 async function exportExcelWithCharts() {
-  const btn = $('btnExport'), label = $('btnText'), idle = label.textContent;
-  btn.disabled = true;
-  label.textContent = 'Menyusun file...';
+  const btns = document.querySelectorAll('.btn-export');
+  const labels = document.querySelectorAll('.btn-export-text');
+  const idle = 'Unduh Data';
+  btns.forEach(b => b.disabled = true);
+  labels.forEach(l => l.textContent = 'Menyusun file...');
   try {
     if (typeof JSZip === 'undefined') throw new Error('Pustaka JSZip belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
 
@@ -1670,18 +1928,18 @@ async function exportExcelWithCharts() {
     addRow([], { ht: 14 });
 
     const tables = [
-      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s2)', '18181B'],
-      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s2)', 'FF6B00'],
-      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata Paparan A(8) (m/s2)', 'E66000']
+      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s2)', excelPointHexColor(dailySummary.avgAhv)],
+      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s2)', excelPointHexColor(weeklySummary.avgA8)],
+      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata Paparan A(8) (m/s2)', excelPointHexColor(monthlySummary.avgA8)]
     ];
 
-    // Sediakan baris eksplisit berjarak 20pt untuk area 3 grafik di bawah tabel (Kolom A-E)
+    // Sediakan baris eksplisit berjarak 18pt untuk area 3 grafik compact (Kolom A-C)
     const chartStartRow1Based = r;
-    const chartRowSpan = 14;
+    const chartRowSpan = 11;
     const chartGapRows = 1;
     const totalChartRows = tables.length * (chartRowSpan + chartGapRows) + 2;
     for (let k = 0; k < totalChartRows; k++) {
-      addRow([], { ht: 20 });
+      addRow([], { ht: 18 });
     }
 
     const zip = new JSZip();
@@ -1740,15 +1998,16 @@ async function exportExcelWithCharts() {
     zip.file('xl/worksheets/sheet1.xml', `${HEAD}<worksheet xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><cols>${colsXml}</cols><sheetData>${rows}</sheetData>${mergeXml}<drawing r:id="rId1"/></worksheet>`);
     zip.file('xl/worksheets/_rels/sheet1.xml.rels', rels([['drawing', '../drawings/drawing1.xml']]));
 
-    const totalTableChars = colWidths.reduce((a, b) => a + b, 0);
-    const chartCxEmu = Math.round(totalTableChars * 66675);
-    const chartCyEmu = chartRowSpan * 20 * 12700;
+    // Ukuran grafik compact (hanya membentang di Kolom A-C)
+    const compactChars = colWidths[0] + colWidths[1] + colWidths[2];
+    const chartCxEmu = Math.round(compactChars * 66675);
+    const chartCyEmu = chartRowSpan * 18 * 12700;
 
     const point = (tag, col, row) => `<xdr:${tag}><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`;
     const anchors = tables.map((t, i) => {
       const fromRow0 = (chartStartRow1Based - 1) + i * (chartRowSpan + chartGapRows);
       const toRow0 = fromRow0 + chartRowSpan;
-      return `<xdr:twoCellAnchor editAs="oneCell">${point('from', 0, fromRow0)}${point('to', 5, toRow0)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="${esc(t[2])}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="${chartCxEmu}" cy="${chartCyEmu}"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS}drawingml/2006/chart"><c:chart xmlns:c="${NS}drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData fLocksWithSheet="1" fPrintsWithSheet="1"/></xdr:twoCellAnchor>`;
+      return `<xdr:twoCellAnchor editAs="oneCell">${point('from', 0, fromRow0)}${point('to', 3, toRow0)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="${esc(t[2])}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="${chartCxEmu}" cy="${chartCyEmu}"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS}drawingml/2006/chart"><c:chart xmlns:c="${NS}drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData fLocksWithSheet="1" fPrintsWithSheet="1"/></xdr:twoCellAnchor>`;
     }).join('');
     zip.file('xl/drawings/drawing1.xml', `${HEAD}<xdr:wsDr xmlns:xdr="${NS}drawingml/2006/spreadsheetDrawing" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">${anchors}</xdr:wsDr>`);
     zip.file('xl/drawings/_rels/drawing1.xml.rels', rels([1, 2, 3].map(n => ['chart', `../charts/chart${n}.xml`])));
@@ -1765,8 +2024,8 @@ async function exportExcelWithCharts() {
   } catch (err) {
     alert('Gagal mengunduh file Excel: ' + err.message);
   } finally {
-    btn.disabled = false;
-    label.textContent = idle;
+    btns.forEach(b => b.disabled = false);
+    labels.forEach(l => l.textContent = idle);
   }
 }
 
