@@ -322,7 +322,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 /* Line Chart */
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .chart-wrap{width:100%;overflow:hidden}
-.chart-wrap svg{width:100%;height:142px;display:block}
+.chart-wrap svg{width:100%;height:148px;display:block}
 
 /* Catatan Paparan (Seragam untuk Harian, Mingguan, dan Bulanan) */
 .row{
@@ -331,6 +331,13 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 }
 .row:first-child{border-top:0;padding-top:2px}
 .row:last-child{padding-bottom:0}
+.row.summary-row{
+  margin-top:4px;
+  padding:9px 10px;
+  background:var(--raise);
+  border:1px solid var(--line);
+  border-radius:10px;
+}
 .row-title{font-size:12.5px;font-weight:700;color:var(--text)}
 .val{text-align:right;white-space:nowrap}
 .val strong{display:block;font-size:12.5px;font-weight:700}
@@ -585,7 +592,6 @@ const MONTH_NAMES_ID = [
 ];
 const MONTH_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const WEEKDAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-const MONDAY_FIRST_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
 const now = new Date();
 const pad = n => String(n).padStart(2, '0');
@@ -600,6 +606,7 @@ const isSameDay = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.g
 const isSameMonth = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
 const formatIndoDate = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+const formatShortDayMonth = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const today = startOfDay(now);
@@ -718,6 +725,7 @@ let totalMins = 0;
 let activeDateStr = formatIndoDate(today);
 let weekDaysData = [];
 let monthWeeksData = [];
+let monthlySummary = { avgA8: 0, avgMins: 0, activeWeeks: 0, periodRange: '' };
 
 // Semantic colors: Tinggi (>= 5.0) = Merah, Sedang (2.5 - 4.99) = Kuning, Aman (< 2.5) = Hijau
 const levelColor = v => v >= 5.0 ? 'var(--danger)' : v >= 2.5 ? 'var(--warn)' : 'var(--safe)';
@@ -740,11 +748,18 @@ function excelStatusText(val, isStandby = false) {
   return 'AMAN (RENDAH)';
 }
 
-/* ─── Monday-Anchored Weekly & Monthly Builder ───────────────
-   - Hari ke-1 selalu dimulai dari hari Senin di minggu tanggal terpilih.
-   - Jika Senin tidak ada getaran -> nilai di-nol-kan (0).
-   - Jika Selasa ada getaran -> masuk ke Hari ke-2 sehingga grafik naik dari 0 ke nilai Selasa.
-───────────────────────────────────────────────────────────── */
+/* ─── Monday-Anchored Weekly & First-Use Monthly Average Builder ──
+   1. Mingguan:
+      - Hari ke-1 selalu dimulai dari hari Senin.
+      - Jika belum ada data/getaran masuk, seluruh nilai tercatat 0.
+      - Label disederhanakan menjadi "Hari ke-1" s/d "Hari ke-7" (tidak digabung nama hari).
+   2. Bulanan:
+      - Tidak dimulai dari tanggal 1 awal bulan, melainkan dimulai dari minggu pertama
+        kali alat digunakan (firstUsageMonday).
+      - Menghitung rata-rata tiap minggu dari hari-hari aktif pemakaian alat, lalu
+        mengakumulasi rata-rata mingguan tersebut menjadi nilai rata-rata bulanan.
+      - Menampilkan keterangan tanggal yang sesuai dengan minggu-minggu saat alat digunakan.
+──────────────────────────────────────────────────────────────── */
 function getMondayOfWeek(d) {
   const dayOfWeek = d.getDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
@@ -753,10 +768,21 @@ function getMondayOfWeek(d) {
   return startOfDay(mon);
 }
 
+function getFirstDeviceUsageDate() {
+  const activeKeys = Object.keys(historyStore)
+    .filter(k => {
+      const rec = historyStore[k];
+      return rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0));
+    })
+    .sort();
+  return activeKeys.length > 0 ? parseDateKey(activeKeys[0]) : null;
+}
+
 function buildPeriodArrays(baseKey) {
   const baseDate = parseDateKey(baseKey);
   const mondayDate = getMondayOfWeek(baseDate);
 
+  // 1. Mingguan (Senin = Hari ke-1 ... Minggu = Hari ke-7)
   const wDays = [];
   for (let i = 0; i < 7; i++) {
     const d = new Date(mondayDate);
@@ -769,8 +795,6 @@ function buildPeriodArrays(baseKey) {
     wDays.push({
       dayNum: i + 1,
       seqLabel: `Hari ke-${i + 1}`,
-      dayName: MONDAY_FIRST_DAYS[i],
-      fullTitle: `Hari ke-${i + 1} (${MONDAY_FIRST_DAYS[i]})`,
       dateKey: key,
       dateLabel: formatIndoDate(d),
       a8: a8Val,
@@ -779,14 +803,47 @@ function buildPeriodArrays(baseKey) {
     });
   }
 
-  // Rekap Bulanan: 4 siklus minggu (Minggu ke-1 s/d Minggu ke-4) berbasis Senin
-  const firstOfMonth = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1);
-  const firstWeekMonday = getMondayOfWeek(firstOfMonth);
+  // 2. Bulanan: Dimulai dari minggu pertama kali alat digunakan
+  const firstUsedDate = getFirstDeviceUsageDate();
   const mWeeks = [];
+
+  if (!firstUsedDate) {
+    // Belum ada data pemakaian alat sama sekali -> seluruh nilai otomatis tercatat 0
+    for (let w = 0; w < 4; w++) {
+      mWeeks.push({
+        weekNum: w + 1,
+        seqLabel: `Minggu ke-${w + 1}`,
+        dateNote: 'Belum ada pemakaian alat',
+        excelDateNote: 'Belum ada pemakaian alat',
+        a8: 0,
+        mins: 0,
+        activeDays: 0,
+        hasData: false
+      });
+    }
+    return {
+      wDays,
+      mWeeks,
+      mSummary: { avgA8: 0, avgMins: 0, activeWeeks: 0, periodRange: 'Belum ada pemakaian' }
+    };
+  }
+
+  const firstWeekMonday = getMondayOfWeek(firstUsedDate);
+  const diffDays = Math.floor((baseDate.getTime() - firstWeekMonday.getTime()) / 86400000);
+  const cycleIdx = diffDays >= 0 ? Math.floor(diffDays / 28) : 0;
+  const anchorMonday = new Date(firstWeekMonday);
+  anchorMonday.setDate(firstWeekMonday.getDate() + cycleIdx * 28);
+
+  const cycleEndSunday = new Date(anchorMonday);
+  cycleEndSunday.setDate(anchorMonday.getDate() + 27);
+
   for (let w = 0; w < 4; w++) {
-    let sum = 0, count = 0, totalWeekMins = 0;
-    const wStart = new Date(firstWeekMonday);
-    wStart.setDate(firstWeekMonday.getDate() + w * 7);
+    let sumA8 = 0;
+    let sumMins = 0;
+    const usedDates = [];
+
+    const wStart = new Date(anchorMonday);
+    wStart.setDate(anchorMonday.getDate() + w * 7);
     const wEnd = new Date(wStart);
     wEnd.setDate(wStart.getDate() + 6);
 
@@ -794,25 +851,57 @@ function buildPeriodArrays(baseKey) {
       const d = new Date(wStart);
       d.setDate(wStart.getDate() + dIdx);
       const rec = historyStore[toDateKey(d)];
-      if (rec && rec.a8 > 0) {
-        sum += rec.a8;
-        totalWeekMins += rec.totalMins || 0;
-        count++;
+      if (rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0))) {
+        sumA8 += +(rec.a8 || 0);
+        sumMins += +(rec.totalMins || 0);
+        usedDates.push(d);
       }
     }
-    const avgA8 = count > 0 ? +(sum / count).toFixed(2) : 0;
+
+    const activeCount = usedDates.length;
+    const avgA8 = activeCount > 0 ? +(sumA8 / activeCount).toFixed(2) : 0;
+    const avgMins = activeCount > 0 ? Math.round(sumMins / activeCount) : 0;
+    const spanText = `${formatShortDayMonth(wStart)} – ${formatIndoDate(wEnd)}`;
+
+    let dateNote = `${spanText} · Tidak ada pemakaian`;
+    let excelDateNote = `${spanText} (Tidak ada pemakaian)`;
+    if (activeCount > 0) {
+      const usedListText = usedDates.map(formatShortDayMonth).join(', ');
+      dateNote = `${spanText} · Dipakai: ${usedListText}`;
+      excelDateNote = `${spanText} (Dipakai: ${usedListText})`;
+    }
+
     mWeeks.push({
       weekNum: w + 1,
       seqLabel: `Minggu ke-${w + 1}`,
-      rangeLabel: `${formatIndoDate(wStart)} – ${formatIndoDate(wEnd)}`,
+      dateNote,
+      excelDateNote,
       a8: avgA8,
-      mins: totalWeekMins,
-      activeDays: count,
-      hasData: count > 0
+      mins: avgMins,
+      activeDays: activeCount,
+      hasData: activeCount > 0
     });
   }
 
-  return { wDays, mWeeks };
+  // Akumulasi data mingguan yang ada lalu hitung nilai rata-rata per bulan
+  const activeWeeksList = mWeeks.filter(w => w.hasData);
+  const monthlyAvgA8 = activeWeeksList.length > 0
+    ? +(activeWeeksList.reduce((acc, w) => acc + w.a8, 0) / activeWeeksList.length).toFixed(2)
+    : 0;
+  const monthlyAvgMins = activeWeeksList.length > 0
+    ? Math.round(activeWeeksList.reduce((acc, w) => acc + w.mins, 0) / activeWeeksList.length)
+    : 0;
+
+  return {
+    wDays,
+    mWeeks,
+    mSummary: {
+      avgA8: monthlyAvgA8,
+      avgMins: monthlyAvgMins,
+      activeWeeks: activeWeeksList.length,
+      periodRange: `${formatShortDayMonth(anchorMonday)} – ${formatIndoDate(cycleEndSunday)}`
+    }
+  };
 }
 
 function loadDateData(dateKey) {
@@ -850,6 +939,7 @@ function loadDateData(dateKey) {
   const periods = buildPeriodArrays(dateKey);
   weekDaysData = periods.wDays;
   monthWeeksData = periods.mWeeks;
+  monthlySummary = periods.mSummary;
 
   initHero();
   renderPeriod(currentPeriod);
@@ -1155,442 +1245,20 @@ document.addEventListener('keydown', e => {
   }
 });
 
-/* ─── Scale-Adaptive Line Chart (Sumbu Vertikal di Sisi Kiri) ─
-   - Posisi sumbu nilai dipindah ke sebelah kiri (padL = 42).
-   - Harian: skala mengarah ke puncak getaran tertinggi (ahv).
-   - Mingguan & Bulanan: fokus rentang 2.5 - 5.0 (dan meluas jika > 5.0).
+/* ─── Scale-Adaptive Line Chart (Bebas Tumpang Tindih Sumbu) ──
+   - Sumbu nilai di kiri (padL = 44), titik data pertama diberi jarak
+     innerPadL = 26px dari garis sumbu kiri agar angka awal & label sumbu
+     tidak bertabrakan atau tumpang tindih dengan sumbu.
+   - Harian: skala menyesuaikan puncak getaran tertinggi (ahv).
+   - Mingguan & Bulanan: fokus rentang 2.5 - 5.0 (meluas jika > 5.0).
 ───────────────────────────────────────────────────────────── */
 function drawLineChart(points, digits, mode = 'harian') {
-  const W = 420, H = 142;
-  const padL = 42, padR = 22, padT = 22, padB = 22;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const base = padT + plotH;
-
-  const rawMax = Math.max(0, ...points.map(p => p.val));
-  const minVal = 0;
-  let maxVal = 5.0;
-
-  if (mode === 'harian') {
-    if (rawMax > 0) {
-      const paddedPeak = rawMax * 1.15;
-      maxVal = paddedPeak <= 10
-        ? Math.max(6.0, Math.ceil(paddedPeak))
-        : Math.ceil(paddedPeak / 2) * 2;
-    } else {
-      maxVal = 10.0;
-    }
-  } else {
-    maxVal = rawMax > 5.0
-      ? +(Math.ceil(rawMax * 1.15 * 2) / 2).toFixed(1)
-      : 5.0;
-  }
-
-  const span = Math.max(1, maxVal - minVal);
-  const yOf = v => base - ((v - minVal) / span) * plotH;
-
-  let series = points;
-  if (points.length === 1 && points[0].endLabel) {
-    series = [
-      { label: points[0].label, val: points[0].val },
-      { label: points[0].endLabel, val: points[0].val }
-    ];
-  }
-
-  const coords = series.map((p, i) => {
-    const x = series.length === 1 ? padL + plotW / 2 : padL + (i / (series.length - 1)) * plotW;
-    return { x: +x.toFixed(1), y: +yOf(p.val).toFixed(1), label: p.label, val: p.val };
-  });
-
-  const linePts = coords.map(c => `${c.x},${c.y}`).join(' ');
-  const areaPts = coords.length > 1
-    ? `${coords[0].x},${base} ${linePts} ${coords[coords.length - 1].x},${base}`
-    : '';
-
-  const t5 = clamp((yOf(5.0) - padT) / plotH, 0, 1);
-  const t25 = clamp((yOf(2.5) - padT) / plotH, t5, 1);
-  const feather = 0.012;
-  const s5a = (clamp(t5 - feather, 0, 1) * 100).toFixed(2);
-  const s5b = (clamp(t5 + feather, 0, 1) * 100).toFixed(2);
-  const s25a = (clamp(t25 - feather, 0, 1) * 100).toFixed(2);
-  const s25b = (clamp(t25 + feather, 0, 1) * 100).toFixed(2);
-
-  const fontStack = 'Plus Jakarta Sans,sans-serif';
-  const leftAxisLine = `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${base}" stroke="var(--tick)" stroke-width="1"/>`;
-  let refLines = '';
-
-  if (mode === 'harian') {
-    const midVal = +((minVal + maxVal) / 2).toFixed(1);
-    refLines = `
-      ${leftAxisLine}
-      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--line)" stroke-width="1"/>
-      <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" fill="var(--muted)" font-size="8.5" font-weight="700" font-family="${fontStack}">${maxVal.toFixed(1)}</text>
-      <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 3"/>
-      <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" fill="var(--muted)" font-size="8.5" font-weight="600" font-family="${fontStack}">${midVal.toFixed(1)}</text>
-      <line x1="${padL}" y1="${base}" x2="${W - padR}" y2="${base}" stroke="var(--tick)" stroke-width="1"/>
-      <text x="${padL - 6}" y="${base + 3}" text-anchor="end" fill="var(--muted)" font-size="8.5" font-weight="600" font-family="${fontStack}">0.0</text>
-    `;
-  } else {
-    const y25 = +yOf(2.5).toFixed(1);
-    const y50 = +yOf(5.0).toFixed(1);
-    const overFiveTop = rawMax > 5.0 ? `
-      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--line)" stroke-width="1"/>
-      <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" fill="var(--danger)" font-size="8.5" font-weight="700" font-family="${fontStack}">${maxVal.toFixed(1)}</text>
-    ` : '';
-
-    refLines = `
-      ${leftAxisLine}
-      ${overFiveTop}
-      <line x1="${padL}" y1="${y50}" x2="${W - padR}" y2="${y50}" stroke="color-mix(in srgb,var(--danger) 42%,transparent)" stroke-width="1" stroke-dasharray="3 3"/>
-      <text x="${padL - 6}" y="${y50 + 3}" text-anchor="end" fill="var(--danger)" font-size="8.5" font-weight="700" font-family="${fontStack}">5.0</text>
-      <line x1="${padL}" y1="${y25}" x2="${W - padR}" y2="${y25}" stroke="color-mix(in srgb,var(--warn) 48%,transparent)" stroke-width="1" stroke-dasharray="2 3"/>
-      <text x="${padL - 6}" y="${y25 + 3}" text-anchor="end" fill="var(--warn)" font-size="8.5" font-weight="700" font-family="${fontStack}">2.5</text>
-      <line x1="${padL}" y1="${base}" x2="${W - padR}" y2="${base}" stroke="var(--tick)" stroke-width="1"/>
-      <text x="${padL - 6}" y="${base + 3}" text-anchor="end" fill="var(--muted)" font-size="8.5" font-weight="600" font-family="${fontStack}">0.0</text>
-    `;
-  }
-
-  const pointDots = coords.map(c => {
-    const col = levelColor(c.val);
-    return `<circle cx="${c.x}" cy="${c.y}" r="3.3" fill="${col}" stroke="var(--card)" stroke-width="1.4"/>`;
-  }).join('');
-
-  const valTexts = coords.map((c, i) => {
-    if (points.length === 1 && i === 1) return '';
-    const ty = Math.max(12, c.y - 7);
-    const col = levelColor(c.val);
-    return `<text x="${c.x}" y="${ty}" text-anchor="middle" fill="${col}" font-size="9.5" font-weight="700" font-family="${fontStack}">${c.val.toFixed(digits)}</text>`;
-  }).join('');
-
-  const xLabelSize = mode === 'mingguan' ? '8.2' : '9';
-  const xTexts = coords.map(c =>
-    `<text x="${c.x}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="${xLabelSize}" font-weight="600" font-family="${fontStack}">${c.label}</text>`
-  ).join('');
-
-  $('chartBars').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik garis paparan getaran">
-      <defs>
-        <linearGradient id="vibStrokeGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
-          <stop offset="0%" stop-color="var(--danger)"/>
-          <stop offset="${s5a}%" stop-color="var(--danger)"/>
-          <stop offset="${s5b}%" stop-color="var(--warn)"/>
-          <stop offset="${s25a}%" stop-color="var(--warn)"/>
-          <stop offset="${s25b}%" stop-color="var(--safe)"/>
-          <stop offset="100%" stop-color="var(--safe)"/>
-        </linearGradient>
-        <linearGradient id="vibAreaGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
-          <stop offset="0%" stop-color="var(--danger)" stop-opacity="0.22"/>
-          <stop offset="${s5a}%" stop-color="var(--danger)" stop-opacity="0.16"/>
-          <stop offset="${s5b}%" stop-color="var(--warn)" stop-opacity="0.14"/>
-          <stop offset="${s25a}%" stop-color="var(--warn)" stop-opacity="0.11"/>
-          <stop offset="${s25b}%" stop-color="var(--safe)" stop-opacity="0.10"/>
-          <stop offset="100%" stop-color="var(--safe)" stop-opacity="0.01"/>
-        </linearGradient>
-      </defs>
-      ${refLines}
-      ${areaPts ? `<polygon points="${areaPts}" fill="url(#vibAreaGrad)"/>` : ''}
-      <polyline points="${linePts}" fill="none" stroke="url(#vibStrokeGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      ${pointDots}
-      ${valTexts}
-      ${xTexts}
-    </svg>
-  `;
-}
-
-const logRow = (title, note, val, tag) => {
-  const c = ink(val);
-  return `<div class="row"><div><div class="row-title">${title}</div><div class="meta">${note}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${tag}</span></div></div>`;
-};
-
-function triggerSmoothPanelGlide(dir) {
-  if (!dir) return;
-  const cls = dir > 0 ? 'panel-glide-next' : 'panel-glide-prev';
-  ['chartPanel', 'logPanel'].forEach(id => {
-    const el = $(id);
-    if (!el) return;
-    el.classList.remove('panel-glide-next', 'panel-glide-prev');
-    void el.offsetWidth;
-    el.classList.add(cls);
-  });
-}
-
-function renderPeriod(key, btn) {
-  const tabMap = { harian: 0, mingguan: 1, bulanan: 2 };
-  const nextIdx = tabMap[key] ?? 0;
-  const dir = nextIdx - currentTabIdx;
-  currentTabIdx = nextIdx;
-  currentPeriod = key;
-
-  const tabsEl = $('periodTabs');
-  if (tabsEl) tabsEl.style.setProperty('--tab-idx', nextIdx);
-
-  if (btn) {
-    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === btn));
-    triggerSmoothPanelGlide(dir);
-  }
-
-  // Judul kolom bawah grafik diseragamkan menjadi "Catatan paparan" di semua tampilan
-  const titles = {
-    harian: ['Tren intensitas sesi aktif', 'ahv (m/s²)', 'Catatan paparan', 'Harian · Sesi Terpapar'],
-    mingguan: ['Rekap harian (Senin – Minggu)', 'A(8) m/s²', 'Catatan paparan', 'Mingguan · Hari ke-1 s/d ke-7'],
-    bulanan: ['Rekap bulanan (4 minggu)', 'A(8) m/s²', 'Catatan paparan', 'Bulanan · Minggu ke-1 s/d ke-4']
-  }[key];
-  ['chartTitle', 'chartUnit', 'logTitle', 'logMeta'].forEach((id, i) => $(id).textContent = titles[i]);
-
-  if (key === 'harian') {
-    const endLabel = selectedDateKey === todayKey ? timeStr : 'Selesai';
-    const pts = sessions.length
-      ? sessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
-      : [{ label: 'Awal', endLabel, val: 0 }];
-    drawLineChart(pts, 2, 'harian');
-
-    $('logList').innerHTML = sessions.length
-      ? sessions.map(s => logRow(
-          s.range,
-          `Sesi ${s.idx} · Terpapar ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}`,
-          s.ahv,
-          levelTagText(s.ahv, true)
-        )).join('')
-      : logRow(
-          selectedDateKey === todayKey ? 'Belum ada paparan getaran' : `Tidak ada paparan (${activeDateStr})`,
-          'Jeda diam/istirahat tidak dicatat',
-          0,
-          'Standby (0)'
-        );
-  } else if (key === 'mingguan') {
-    // Urutan Hari ke-1 (Senin) sampai Hari ke-7 (Minggu), tanpa "H1" atau "H-1"
-    drawLineChart(weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })), 2, 'mingguan');
-
-    $('logList').innerHTML = weekDaysData.map(d => logRow(
-      d.fullTitle,
-      d.hasData ? `${d.dateLabel} · Terpapar ${d.mins} menit` : `${d.dateLabel} · Tidak ada getaran`,
-      d.a8,
-      levelTagText(d.a8, false)
-    )).join('');
-  } else {
-    drawLineChart(monthWeeksData.map(w => ({ label: w.seqLabel, val: w.a8 })), 2, 'bulanan');
-
-    $('logList').innerHTML = monthWeeksData.map(w => logRow(
-      w.seqLabel,
-      w.hasData ? `${w.rangeLabel} · ${w.activeDays} hari aktif` : `${w.rangeLabel} · Tidak ada getaran`,
-      w.a8,
-      levelTagText(w.a8, false)
-    )).join('');
-  }
-}
-
-/* ─── Excel Export (Rapi & Lebar Kolom Otomatis) ────────────── */
-const NS = 'http://schemas.openxmlformats.org/';
-const REL = NS + 'officeDocument/2006/relationships';
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const SHEET = 'Laporan_Audit_K3';
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
-const rels = list => `${HEAD}<Relationships xmlns="${NS}package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
-
-function lineChartXml(title, series, start, data, color, id) {
-  const end = start + data.length - 1;
-  const pts = key => data.map((d, i) => `<c:pt idx="${i}"><c:v>${esc(d[key])}</c:v></c:pt>`).join('');
-  const count = `<c:ptCount val="${data.length}"/>`;
-  const axis = (own, cross, pos) => `<c:axId val="${own}"/><c:scaling><c:orientation val="minMax"/>${pos === 'l' ? '<c:min val="0"/>' : ''}</c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${pos === 'l' ? '<c:majorGridlines/><c:numFmt formatCode="0.00" sourceLinked="0"/>' : ''}<c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/>`;
-  return `${HEAD}<c:chartSpace xmlns:c="${NS}drawingml/2006/chart" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}"><c:lang val="id-ID"/><c:chart>
-<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1100" b="1"/></a:pPr><a:r><a:rPr lang="id-ID" sz="1100" b="1"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
-<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
-<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${esc(series)}</c:v></c:tx>
-<c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></c:spPr>
-<c:marker><c:symbol val="none"/></c:marker>
-<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:strRef></c:cat>
-<c:val><c:numRef><c:f>${SHEET}!$E$${start}:$E$${end}</c:f><c:numCache><c:formatCode>0.00</c:formatCode>${count}${pts('nilai')}</c:numCache></c:numRef></c:val></c:ser>
-<c:axId val="${id}"/><c:axId val="${id + 1}"/></c:lineChart>
-<c:catAx>${axis(id, id + 1, 'b')}<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>
-<c:valAx>${axis(id + 1, id, 'l')}<c:crossBetween val="between"/></c:valAx>
-</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`;
-}
-
-async function exportExcelWithCharts() {
-  const btn = $('btnExport'), label = $('btnText'), idle = label.textContent;
-  btn.disabled = true;
-  label.textContent = 'Menyusun file...';
-  try {
-    if (typeof JSZip === 'undefined') throw new Error('Pustaka JSZip belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
-
-    let rows = '', r = 1;
-    const merges = [];
-    // Pelacak panjang karakter maksimal per kolom (A..E) untuk auto-fit lebar kolom
-    const colMaxLens = [6, 22, 16, 22, 22];
-
-    const trackWidth = (colIdx, val, styleId) => {
-      const str = typeof val === 'number' ? val.toFixed(styleId === 5 ? 2 : 0) : String(val);
-      if (colIdx >= 0 && colIdx < 5 && str.length > colMaxLens[colIdx]) {
-        colMaxLens[colIdx] = str.length;
-      }
-    };
-
-    const addRow = (cells = [], opts = {}) => {
-      const { ht = 19, mergeAcross = false } = opts;
-      if (mergeAcross && cells.length > 0) {
-        merges.push(`A${r}:E${r}`);
-        const [firstVal, firstStyle = 1] = cells[0];
-        const paddedCells = [[firstVal, firstStyle], ['', firstStyle], ['', firstStyle], ['', firstStyle], ['', firstStyle]];
-        rows += `<row r="${r}" ht="${ht}" customHeight="1">${paddedCells.map(([v, s], i) => {
-          const ref = 'ABCDE'[i] + r;
-          return `<c r="${ref}" s="${s}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
-        }).join('')}</row>`;
-      } else {
-        rows += `<row r="${r}" ht="${ht}" customHeight="1">${cells.map(([v, s = 3], i) => {
-          trackWidth(i, v, s);
-          const ref = 'ABCDE'[i] + r;
-          return typeof v === 'number'
-            ? `<c r="${ref}" s="${s}"><v>${v}</v></c>`
-            : `<c r="${ref}" s="${s}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
-        }).join('')}</row>`;
-      }
-      r++;
-    };
-
-    const addTable = (title, heads, data) => {
-      addRow([[title, 6]], { ht: 22, mergeAcross: true });
-      addRow(heads.map(h => [h, 2]), { ht: 21 });
-      const start = r;
-      data.forEach((d, i) => {
-        addRow([
-          [i + 1, 4],
-          [d.label, 3],
-          [d.durasi, 4],
-          [d.status, 4],
-          [d.nilai, 5]
-        ], { ht: 19 });
-      });
-      addRow([], { ht: 12 });
-      return start;
-    };
-
-    const excessA8 = +(liveA8 - 5.0).toFixed(2);
-    const summaryStatusText = excessA8 > 0
-      ? `Lebih +${excessA8.toFixed(2)} m/s2 (${liveDose.toFixed(1)}%)`
-      : `${liveDose.toFixed(1)}% (Sisa ${liveRem} Mnt)`;
-
-    const daily = sessions.length
-      ? sessions.map(s => ({ label: s.range, durasi: s.mins, status: excelStatusText(s.ahv), nilai: +s.ahv.toFixed(2) }))
-      : [{ label: 'Standby (Belum Ada Getaran)', durasi: 0, status: 'STANDBY', nilai: 0 }];
-
-    const weekly = weekDaysData.map(d => ({
-      label: d.fullTitle,
-      durasi: d.mins,
-      status: excelStatusText(d.a8, !d.hasData),
-      nilai: +d.a8.toFixed(2)
-    }));
-
-    const monthly = monthWeeksData.map(w => ({
-      label: w.seqLabel,
-      durasi: w.mins,
-      status: excelStatusText(w.a8, !w.hasData),
-      nilai: +w.a8.toFixed(2)
-    }));
-
-    // Banner Judul Utama & Metadata (Merged A1:E1 & A2:E2 agar tidak terpotong)
-    addRow([['LAPORAN AUDIT PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA', 1]], { ht: 26, mergeAcross: true });
-    addRow([[`Tanggal Data: ${activeDateStr} | Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${formatIndoDate(today)} ${timeStr} WIB`, 7]], { ht: 19, mergeAcross: true });
-    addRow([
-      ['A(8) Kumulatif', 8],
-      [`${liveA8.toFixed(2)} m/s2 (NAB 5.0)`, 4],
-      ['Status K3', 8],
-      [summaryStatusText, 4],
-      ['Durasi: ' + totalMins + ' Mnt', 4]
-    ], { ht: 20 });
-    addRow([], { ht: 12 });
-
-    const tables = [
-      [addTable('1. CATATAN PAPARAN HARIAN (HANYA SESI TERPAPAR GETARAN)', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Kategori Intensitas', 'Getaran ahv (m/s2)'], daily), daily, 'Grafik 1: Tren Getaran Harian (ahv)', 'Getaran ahv (m/s2)', '18181B'],
-      [addTable('2. CATATAN PAPARAN MINGGUAN (HARI KE-1 SENIN – HARI KE-7 MINGGU)', ['No', 'Urutan Hari', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], weekly), weekly, 'Grafik 2: Rekap Paparan Mingguan A(8)', 'Paparan A(8) (m/s2)', 'FF6B00'],
-      [addTable('3. CATATAN PAPARAN BULANAN (MINGGU KE-1 – MINGGU KE-4)', ['No', 'Periode Minggu', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], monthly), monthly, 'Grafik 3: Rekap Paparan Bulanan A(8)', 'Paparan A(8) (m/s2)', 'E66000']
-    ];
-
-    const zip = new JSZip();
-    const type = (part, kind) => `<Override PartName="/xl/${part}.xml" ContentType="application/vnd.openxmlformats-officedocument.${kind}+xml"/>`;
-    zip.file('[Content_Types].xml', `${HEAD}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('workbook', 'spreadsheetml.sheet.main')}${type('worksheets/sheet1', 'spreadsheetml.worksheet')}${type('styles', 'spreadsheetml.styles')}${type('drawings/drawing1', 'drawing')}${[1, 2, 3].map(n => type('charts/chart' + n, 'drawingml.chart')).join('')}</Types>`);
-    zip.file('_rels/.rels', rels([['officeDocument', 'xl/workbook.xml']]));
-    zip.file('xl/workbook.xml', `${HEAD}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><sheets><sheet name="${SHEET}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
-    zip.file('xl/_rels/workbook.xml.rels', rels([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]));
-
-    // Stylesheet OOXML dengan perataan (alignment), warna header tegas, dan border rapi
-    const side = n => `<${n} style="thin"><color rgb="FFD4D4D8"/></${n}>`;
-    const borderAll = `<border>${['left', 'right', 'top', 'bottom'].map(side).join('')}<diagonal/></border>`;
-    const xf = (fmt, font, fillId, border, align = '') =>
-      `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ' applyAlignment="1"' : ''}>${align}</xf>`;
-
-    const alCenter = '<alignment horizontal="center" vertical="center" wrapText="1"/>';
-    const alLeft = '<alignment horizontal="left" vertical="center" wrapText="1"/>';
-    const alRight = '<alignment horizontal="right" vertical="center"/>';
-
-    zip.file('xl/styles.xml', `${HEAD}<styleSheet xmlns="${NS}spreadsheetml/2006/main">
-<fonts count="5">
-  <font><sz val="10"/><name val="Calibri"/></font>
-  <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-  <font><b/><sz val="10"/><color rgb="FF09090B"/><name val="Calibri"/></font>
-  <font><b/><sz val="10"/><color rgb="FF18181B"/><name val="Calibri"/></font>
-  <font><i/><sz val="9"/><color rgb="FF52525B"/><name val="Calibri"/></font>
-</fonts>
-<fills count="5">
-  <fill><patternFill patternType="none"/></fill>
-  <fill><patternFill patternType="gray125"/></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FFFF6B00"/><bgColor indexed="64"/></patternFill></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FF18181B"/><bgColor indexed="64"/></patternFill></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FFF4F4F5"/><bgColor indexed="64"/></patternFill></fill>
-</fills>
-<borders count="2">
-  <border><left/><right/><top/><bottom/><diagonal/></border>
-  ${borderAll}
-</borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="9">
-  ${xf(0, 0, 0, 0, alLeft)}
-  ${xf(0, 1, 3, 1, alLeft)}
-  ${xf(0, 2, 2, 1, alCenter)}
-  ${xf(0, 0, 0, 1, alLeft)}
-  ${xf(0, 0, 0, 1, alCenter)}
-  ${xf(2, 3, 0, 1, alRight)}
-  ${xf(0, 3, 4, 1, alLeft)}
-  ${xf(0, 4, 4, 1, alLeft)}
-  ${xf(0, 3, 4, 1, alCenter)}
-</cellXfs></styleSheet>`);
-
-    // Lebar kolom otomatis sesuai panjang teks maksimal + bantalan 5 karakter
-    const colWidths = colMaxLens.map((len, idx) => Math.max(idx === 0 ? 7 : 16, len + 5));
-    const colsXml = [
-      ...colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" bestFit="1" customWidth="1"/>`),
-      `<col min="6" max="6" width="3" customWidth="1"/>`
-    ].join('');
-
-    const mergeXml = merges.length
-      ? `<mergeCells count="${merges.length}">${merges.map(ref => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`
-      : '';
-
-    zip.file('xl/worksheets/sheet1.xml', `${HEAD}<worksheet xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><cols>${colsXml}</cols><sheetData>${rows}</sheetData>${mergeXml}<drawing r:id="rId1"/></worksheet>`);
-    zip.file('xl/worksheets/_rels/sheet1.xml.rels', rels([['drawing', '../drawings/drawing1.xml']]));
-
-    const point = (tag, col, row) => `<xdr:${tag}><xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:${tag}>`;
-    const anchors = tables.map((t, i) => `<xdr:twoCellAnchor>${point('from', 6, 4 + i * 13)}${point('to', 13, 16 + i * 13)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Grafik ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS}drawingml/2006/chart"><c:chart xmlns:c="${NS}drawingml/2006/chart" r:id="rId${i + 1}"/></c:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('');
-    zip.file('xl/drawings/drawing1.xml', `${HEAD}<xdr:wsDr xmlns:xdr="${NS}drawingml/2006/spreadsheetDrawing" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">${anchors}</xdr:wsDr>`);
-    zip.file('xl/drawings/_rels/drawing1.xml.rels', rels([1, 2, 3].map(n => ['chart', `../charts/chart${n}.xml`])));
-    tables.forEach(([start, data, title, series, color], i) => zip.file(`xl/charts/chart${i + 1}.xml`, lineChartXml(title, series, start, data, color, (i + 1) * 1000 + 1)));
-
-    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `Laporan_Audit_HAVS_GRIPTERA_${selectedDateKey}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  } catch (err) {
-    alert('Gagal mengunduh file Excel: ' + err.message);
-  } finally {
-    btn.disabled = false;
-    label.textContent = idle;
-  }
-}
-
-loadDateData(selectedDateKey);
-</script>
-</body>
-</html>
+  const W = 420, H = 148;
+  const padL = 44, padR = 16, padT = 22, padB = 24;
+  const innerPadL = 26, innerPadR = 24;
+  const axisX = padL;
+  const rightEdge = W - padR;
+  const dataStartX = axisX + innerPadL;
+  const dataEndX = rightEdge - innerPadR;
+  const usableW = Math.max(10, dataEndX - dataStartX);
+  const plotH = H -
