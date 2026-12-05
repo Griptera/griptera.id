@@ -12,16 +12,16 @@
 <style>
 :root{
   --bg:#f4f4f5;--card:#ffffff;--raise:#f4f4f5;--line:#e4e4e7;--tick:#a1a1aa;
-  --text:#09090b;--sub:#52525b;--muted:#71717a;--yellow:#eab308;
-  --safe:#047857;--warn:#b45309;--danger:#b91c1c;--zone:#10b981;--zone-text:#047857;
-  --zone-bg:rgba(16,185,129,.1);--zone-border:rgba(16,185,129,.35);
+  --text:#09090b;--sub:#52525b;--muted:#71717a;
+  --accent:#FF760A;--accent-hover:#FF6F00;--brand-yellow:#FFE400;
+  --warn:#b45309;--danger:#b91c1c;
 }
 @media (prefers-color-scheme:dark){
   :root{
     --bg:#09090b;--card:#121214;--raise:#1c1c1f;--line:#27272a;--tick:#52525b;
-    --text:#fafafa;--sub:#a1a1aa;--muted:#71717a;--yellow:#facc15;
-    --safe:#10b981;--warn:#f59e0b;--danger:#ef4444;--zone:#10b981;--zone-text:#10b981;
-    --zone-bg:rgba(16,185,129,.12);--zone-border:rgba(16,185,129,.35);
+    --text:#fafafa;--sub:#a1a1aa;--muted:#71717a;
+    --accent:#FF760A;--accent-hover:#FF6F00;--brand-yellow:#FFE400;
+    --warn:#f59e0b;--danger:#ef4444;
   }
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -34,26 +34,170 @@ body{
 .app{max-width:480px;margin:auto;display:grid;gap:10px;align-items:start}
 .col{display:grid;gap:10px;min-width:0}
 header{
-  display:flex;justify-content:space-between;align-items:center;gap:10px;
-  padding:2px 2px 8px;border-bottom:1.5px solid var(--text);
+  display:flex;justify-content:center;align-items:center;
+  padding:4px 2px 10px;border-bottom:1.5px solid var(--text);
 }
-h1{font-size:17px;font-weight:700;letter-spacing:.5px;line-height:1.2}
+.brand-logo{
+  display:block;height:30px;width:auto;max-width:100%;color:var(--text);
+}
 h2{font-size:13px;font-weight:600;line-height:1.3}
 .meta{font-size:11px;color:var(--muted)}
-.badge{
-  font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;
-  white-space:nowrap;color:var(--zone-text);
-  background:var(--zone-bg);border:1px solid var(--zone-border);
-  border-radius:8px;padding:6px 11px;
-}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+
+/* Hero Top & Calendar Trigger */
+.hero-top{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+  padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line);
+}
+.sync-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:500;color:var(--muted);
+}
+.sync-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--accent);flex-shrink:0;
+}
+.sync-dot.idle{background:var(--tick)}
+.cal-trigger{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--raise);color:var(--text);
+  border:1px solid var(--line);border-radius:9px;
+  padding:5px 10px;font:500 11px/1 'Poppins',sans-serif;
+  cursor:pointer;transition:border-color .15s,background .15s;
+}
+.cal-trigger:hover{border-color:var(--accent)}
+.cal-trigger[aria-expanded="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--raise))}
+.cal-trigger svg{color:var(--accent);flex-shrink:0}
+
+/* Calendar Popover (Quick-Nav, Tooltip, Slide Motion, Circular Cells) */
+.cal-popover{
+  display:none;width:100%;max-width:300px;margin:0 auto 12px;padding:12px;
+  background:var(--bg);border:1px solid var(--line);border-radius:14px;
+  user-select:none;
+}
+.cal-popover.open{display:block;animation:calFade .16s cubic-bezier(.23,1,.32,1)}
+.cal-hdr{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  margin-bottom:8px;
+}
+.cal-icon-btn{
+  display:flex;align-items:center;justify-content:center;
+  width:28px;height:28px;flex-shrink:0;
+  background:none;border:0;border-radius:9px;color:var(--muted);
+  cursor:pointer;transition:background .15s,color .15s;
+}
+.cal-icon-btn:hover{background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text)}
+.cal-nav-group{display:flex;align-items:center;gap:2px}
+
+/* CSS-only Quick-Nav Tooltip */
+.tip-wrap{position:relative;display:inline-flex}
+.tip-box{
+  pointer-events:none;position:absolute;left:50%;top:100%;z-index:20;
+  margin-top:6px;transform:translateX(-50%) scale(.95);
+  white-space:nowrap;border-radius:7px;
+  background:var(--text);color:var(--bg);
+  padding:3px 7px;font-size:10px;font-weight:500;line-height:1.2;
+  opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1);
+}
+.tip-wrap:hover .tip-box{opacity:1;transform:translateX(-50%) scale(1);transition-delay:.28s}
+.tip-wrap:active .tip-box{opacity:0!important;transition-delay:0s!important;transition-duration:0s!important}
+
+.cal-qbtn{
+  background:none;border:0;border-radius:8px;
+  padding:4px 6px;font:600 12.5px/1.2 'Poppins',sans-serif;letter-spacing:-.01em;
+  color:var(--text);cursor:pointer;transition:background .15s,color .15s;
+}
+.cal-qbtn:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.cal-qbtn.active{background:color-mix(in srgb,var(--text) 9%,transparent)}
+.cal-sep{
+  background:none;border:0;border-radius:6px;
+  padding:4px 2px;font:500 12px/1.2 'Poppins',sans-serif;
+  color:color-mix(in srgb,var(--muted) 45%,transparent);
+  cursor:pointer;transition:color .15s;
+}
+.cal-sep:hover{color:var(--muted)}
+
+.cal-viewport{position:relative;overflow:hidden}
+@keyframes calSlideNext{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes calSlidePrev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes calFade{from{opacity:0}to{opacity:1}}
+.anim-next{animation:calSlideNext .18s cubic-bezier(.23,1,.32,1)}
+.anim-prev{animation:calSlidePrev .18s cubic-bezier(.23,1,.32,1)}
+.anim-fade{animation:calFade .15s cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){
+  .cal-popover.open,.anim-next,.anim-prev,.anim-fade{animation:calFade .1s linear}
+}
+
+.cal-dow-row{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px}
+.cal-dow{
+  display:flex;height:26px;align-items:center;justify-content:center;
+  font-size:10.5px;font-weight:500;color:var(--muted);
+}
+.cal-days-grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
+.cal-cell{display:flex;height:32px;align-items:center;justify-content:center}
+.cal-day-btn{
+  position:relative;z-index:1;
+  display:flex;width:32px;height:32px;align-items:center;justify-content:center;
+  border-radius:9999px;border:1px solid transparent;background:none;
+  font:500 12px/1 'Poppins',sans-serif;color:var(--text);
+  cursor:pointer;transition:background .15s,color .15s,border-color .15s;
+}
+.cal-day-btn.outside{color:color-mix(in srgb,var(--muted) 45%,transparent)}
+.cal-day-btn:not(.selected):not(:disabled):hover{
+  background:color-mix(in srgb,var(--text) 6%,transparent);
+}
+.cal-day-btn.today:not(.selected){
+  border-color:var(--line);font-weight:700;
+}
+.cal-day-btn.selected{
+  background:var(--accent);color:#09090b;font-weight:700;
+}
+.cal-day-btn:disabled{
+  pointer-events:none;color:var(--muted);opacity:.28;
+}
+.cal-ev-dot{
+  position:absolute;bottom:3px;width:4px;height:4px;
+  border-radius:9999px;background:var(--accent);
+}
+.cal-day-btn.selected .cal-ev-dot{background:#09090b}
+
+/* Month & Year Picker Grids */
+.cal-picker-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px 0;
+}
+.cal-pick-btn{
+  display:flex;height:38px;align-items:center;justify-content:center;
+  border:0;border-radius:9px;background:none;
+  font:500 12.5px/1 'Poppins',sans-serif;color:var(--text);
+  cursor:pointer;transition:background .15s,color .15s;
+}
+.cal-pick-btn:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.cal-pick-btn.active{background:var(--accent);color:#09090b;font-weight:600}
+.cal-decade-hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 2px;margin-bottom:4px;
+}
+.cal-decade-label{font-size:11px;font-weight:500;color:var(--muted)}
+
+.cal-footer{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  margin-top:8px;padding-top:8px;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--muted);
+}
+.cal-legend{display:inline-flex;align-items:center;gap:5px}
+.cal-legend i{width:5px;height:5px;border-radius:50%;background:var(--accent);display:inline-block}
+.cal-today-link{
+  background:none;border:0;color:var(--accent);
+  font:600 11px/1 'Poppins',sans-serif;cursor:pointer;padding:2px 4px;
+}
+.cal-today-link:hover{color:var(--accent-hover);text-decoration:underline}
 
 /* Compact Hero */
 .hero-grid{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:center}
 .gauge{position:relative;width:132px;height:132px;margin:auto}
 .gauge svg{width:100%;height:100%;transform:rotate(-90deg);fill:none;display:block}
 #ring{
-  stroke:var(--zone);stroke-width:9;stroke-linecap:round;
+  stroke:var(--accent);stroke-width:9;stroke-linecap:round;
   stroke-dasharray:402.12;stroke-dashoffset:402.12;
   transition:stroke-dashoffset .45s ease-out,stroke .3s ease;
 }
@@ -62,7 +206,7 @@ h2{font-size:13px;font-weight:600;line-height:1.3}
   align-items:center;justify-content:center;text-align:center;
 }
 .gauge-center small{font-size:10px;font-weight:600;color:var(--muted);letter-spacing:.3px}
-.gauge-center strong{font-size:27px;font-weight:700;line-height:1.15;color:var(--zone-text);margin-top:1px}
+.gauge-center strong{font-size:27px;font-weight:700;line-height:1.15;color:var(--text);margin-top:1px}
 .stats{display:grid;gap:6px}
 .stat-row{
   display:flex;justify-content:space-between;align-items:baseline;gap:8px;
@@ -71,15 +215,10 @@ h2{font-size:13px;font-weight:600;line-height:1.3}
 .stat-row:last-child{border-bottom:0;padding-bottom:0}
 .stat-row span{font-size:11.5px;color:var(--sub)}
 .stat-row strong{font-size:12.5px;font-weight:600;text-align:right}
-#remVal{color:var(--zone-text)}
+#remVal{color:var(--text)}
 
-.advice{
-  margin-top:10px;padding:9px 11px;background:var(--raise);
-  border-radius:9px;border-left:3px solid var(--zone);
-  font-size:11.5px;line-height:1.45;color:var(--text);
-}
 .anomaly{
-  display:none;margin-top:8px;padding:9px 11px;
+  display:none;margin-top:10px;padding:9px 11px;
   background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);
   border-left:3px solid var(--danger);border-radius:9px;
   font-size:11.5px;line-height:1.4;color:var(--danger);font-weight:500;
@@ -97,7 +236,7 @@ h2{font-size:13px;font-weight:600;line-height:1.3}
   font:500 12px/1 'Poppins',sans-serif;padding:8px 4px;cursor:pointer;
   transition:background .15s,color .15s;
 }
-.tab[aria-selected=true]{background:var(--yellow);color:#09090b;font-weight:600}
+.tab[aria-selected=true]{background:var(--accent);color:#09090b;font-weight:600}
 button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 
 /* Line Chart */
@@ -120,10 +259,11 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 /* Download Button */
 #btnExport{
   width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
-  background:var(--yellow);color:#09090b;border:0;border-radius:11px;
+  background:var(--accent);color:#09090b;border:0;border-radius:11px;
   padding:11px 14px;font:600 13px/1 'Poppins',sans-serif;cursor:pointer;
-  transition:transform .1s,opacity .15s;
+  transition:background .15s,transform .1s,opacity .15s;
 }
+#btnExport:hover:not(:disabled){background:var(--accent-hover)}
 #btnExport:active{transform:scale(.99)}
 #btnExport:disabled{opacity:.6;cursor:wait}
 footer{text-align:center;font-size:10.5px;color:var(--muted)}
@@ -132,6 +272,7 @@ footer{text-align:center;font-size:10.5px;color:var(--muted)}
   body{padding:20px 24px}
   .app{max-width:980px;grid-template-columns:340px minmax(0,1fr);column-gap:16px;row-gap:10px}
   header,footer{grid-column:1/-1}
+  .brand-logo{height:34px}
   .hero-grid{grid-template-columns:1fr;gap:12px}
   .gauge{width:144px;height:144px}
 }
@@ -140,15 +281,40 @@ footer{text-align:center;font-size:10.5px;color:var(--muted)}
 <body>
 <main class="app" id="app">
   <header>
-    <div>
-      <h1>GRIPTERA</h1>
-      <div class="meta" id="syncTime">Memuat waktu sinkron</div>
-    </div>
-    <div class="badge" id="zoneBadge">Zona Aman</div>
+    <svg class="brand-logo" viewBox="0 0 802 154" role="img" aria-label="GRIPTERA" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="gripteraPulseGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#FF760A"/>
+          <stop offset="100%" stop-color="#FFE400"/>
+        </linearGradient>
+      </defs>
+      <path fill="currentColor" fill-rule="evenodd" d="M239.5,63.2L239.0,62.8L171.2,62.8L170.8,63.2L185.0,79.5L185.0,80.5L170.0,96.2L195.8,96.5L196.5,97.2L193.0,107.5L193.0,108.5L192.0,110.5L191.8,112.2L191.2,112.8L191.0,114.5L187.2,118.2L184.0,119.5L110.2,119.5L107.8,119.0L103.0,117.0L100.0,115.0L96.8,111.8L80.5,89.2L78.5,87.2L43.5,87.2L43.0,88.5L43.2,94.5L44.8,98.0L74.2,138.8L80.5,144.8L88.2,149.5L91.8,150.8L95.5,151.2L189.2,151.2L197.8,146.2L205.2,140.5L217.8,128.5L220.5,124.2L223.8,116.8L226.8,105.5L227.5,104.2L228.8,98.8L230.8,93.2L231.8,88.8L233.5,84.0L234.8,78.5L235.5,77.2L235.8,75.2ZM638.8,62.5L632.0,88.0L629.0,101.2L628.2,102.8L628.0,105.2L627.2,106.8L623.0,124.8L638.2,125.0L638.8,124.5L643.8,105.0L643.8,103.8L644.8,101.0L644.8,99.8L645.8,97.0L645.8,95.8L646.8,93.0L646.8,91.8L647.8,89.0L648.0,86.8L648.8,85.0L649.0,82.8L649.8,81.0L649.8,79.5L650.5,77.2L651.2,76.5L684.0,76.5L685.5,77.5L687.8,80.0L688.2,83.2L688.0,84.2L686.0,86.8L683.2,89.0L681.5,90.0L659.2,90.0L652.8,96.2L652.8,97.0L675.5,124.8L694.5,125.0L694.8,124.2L678.5,103.8L678.5,103.2L679.0,102.8L682.2,102.8L687.2,101.8L692.2,99.8L697.5,95.5L700.5,91.2L702.8,85.8L703.8,81.2L703.8,74.8L702.8,71.2L700.5,67.2L696.2,64.0L689.5,62.2ZM569.2,62.2L568.2,63.5L568.0,65.8L567.2,67.5L567.0,69.8L566.2,71.5L566.0,73.8L565.2,75.5L565.0,77.8L563.0,84.5L563.0,86.0L562.2,87.5L562.0,90.0L561.2,91.5L561.0,94.0L560.2,95.8L553.2,124.8L613.0,124.8L613.5,124.2L615.8,116.0L616.8,113.8L617.0,111.2L616.5,110.8L573.2,110.8L572.8,110.2L572.8,108.2L573.5,106.2L573.8,103.5L574.5,100.8L575.5,99.8L607.5,99.8L619.5,88.0L619.8,87.2L619.2,86.2L579.2,86.2L578.5,85.5L578.8,83.5L580.5,77.2L581.2,76.2L615.5,76.2L627.8,64.2L628.0,62.8L627.5,62.2ZM560.2,62.5L499.5,62.2L499.0,62.8L495.8,76.0L496.2,76.5L518.2,76.5L519.0,77.2L516.0,88.5L516.0,90.0L515.2,91.5L513.8,99.0L513.0,100.8L513.0,102.2L512.2,104.0L510.8,111.2L510.0,113.0L508.0,122.5L507.2,124.0L507.8,125.0L522.5,125.0L523.0,124.5L526.0,111.8L526.8,110.0L528.0,103.5L528.8,101.8L529.8,96.2L530.8,93.5L531.8,88.0L532.8,85.2L532.8,83.8L533.5,82.2L533.8,79.8L534.8,77.0L535.5,76.5L557.2,76.5L559.8,66.2ZM487.5,67.8L484.5,65.0L482.8,64.0L476.0,62.2L430.5,62.2L429.2,65.5L429.0,68.0L428.2,69.5L428.0,71.8L427.2,73.5L427.0,75.8L426.2,77.5L426.0,79.8L423.0,90.2L423.0,91.5L422.2,93.2L422.0,95.5L421.2,97.2L421.0,99.5L414.5,124.5L415.0,125.0L429.8,125.0L430.5,124.5L441.8,76.8L442.2,76.2L469.2,76.0L472.2,77.2L475.0,80.2L475.2,82.5L474.0,85.2L471.2,88.0L467.5,90.2L452.2,90.2L442.2,99.2L442.0,102.0L442.5,102.8L471.0,102.8L475.2,101.5L480.8,98.2L484.5,94.8L487.8,89.5L489.8,83.2L490.2,75.0L489.5,71.5ZM420.5,62.2L406.2,62.2L405.2,63.2L400.0,85.8L397.0,96.5L397.0,98.0L394.0,108.8L394.0,110.2L393.2,111.8L393.0,114.2L390.2,124.0L390.5,125.0L404.5,125.0L405.5,124.5L405.8,122.2L415.8,83.8L415.8,82.5L416.8,80.0L416.8,78.5L417.5,77.0L417.8,74.8L420.8,64.0ZM327.8,62.5L324.2,75.0L322.0,85.2L321.2,86.8L321.0,89.2L320.2,90.8L318.0,101.0L317.0,103.5L317.0,105.0L316.2,106.5L312.0,124.8L326.5,125.0L327.5,124.2L330.8,111.8L330.8,110.5L332.8,104.0L332.8,102.8L334.8,96.2L334.8,95.0L337.8,84.8L338.8,79.5L339.5,77.2L340.5,76.2L372.2,76.2L373.5,76.5L376.0,79.5L376.5,82.8L375.0,86.2L370.5,90.0L348.2,90.0L344.2,93.2L341.5,96.0L341.5,96.8L364.8,124.8L383.2,125.0L383.5,124.0L367.5,104.0L367.0,102.5L367.5,102.0L372.0,102.2L375.2,101.8L378.2,100.8L382.8,98.2L387.8,93.2L390.5,88.0L392.8,78.2L392.8,75.5L391.8,71.2L389.5,67.5L384.5,64.0L382.2,63.0L378.8,62.2ZM319.0,62.5L269.8,62.8L263.8,64.2L261.5,65.2L257.5,68.0L254.0,71.2L251.2,74.8L249.0,79.0L246.0,91.8L241.0,110.5L241.0,114.8L243.2,119.5L248.0,123.5L251.8,125.0L296.8,125.0L300.2,123.8L304.8,119.5L309.0,102.5L309.5,101.8L310.8,95.5L311.5,94.0L312.8,87.5L280.2,87.2L279.2,89.0L279.0,91.0L278.0,93.2L276.8,98.2L276.2,98.8L276.2,100.0L293.5,100.2L294.0,100.8L294.0,102.0L291.5,110.2L290.5,111.0L261.0,111.2L259.8,110.8L257.8,108.2L257.8,103.5L258.8,101.0L258.8,99.8L259.5,98.2L263.8,81.8L264.8,80.0L267.0,77.8L270.5,76.2L305.8,76.0L315.8,66.2ZM798.8,124.0L782.8,96.0L766.8,66.8L764.0,64.0L761.0,62.2L755.5,61.0L750.8,62.2L746.0,66.2L698.0,124.2L698.0,124.8L714.2,125.0L754.2,76.8L755.0,77.2L782.0,124.2L782.8,125.0L798.5,125.0ZM53.5,61.5L89.5,61.8L112.0,39.8L116.8,36.8L121.5,34.8L125.2,33.8L221.2,33.8L222.0,33.5L253.0,2.8L253.0,2.2L130.0,2.0L127.0,3.0L119.8,4.2L110.8,7.2L104.5,10.2L99.5,13.2L94.8,17.0Z"/>
+      <path fill="url(#gripteraPulseGrad)" d="M179.0,80.2L179.0,79.8L173.0,75.0L171.8,74.5L168.2,71.5L166.8,70.8L163.2,71.0L160.5,73.2L159.5,72.2L158.8,69.0L157.5,66.5L156.5,62.8L154.5,59.8L152.2,58.5L149.5,59.0L147.2,61.5L145.0,66.5L144.0,70.0L143.0,71.5L141.0,77.5L140.2,79.0L139.2,79.8L138.5,78.2L137.5,74.0L136.8,67.8L135.5,63.0L134.5,55.5L133.8,53.2L132.5,45.2L130.2,41.8L128.2,40.5L125.8,41.2L123.8,43.8L122.5,46.2L120.2,53.0L119.2,54.8L118.2,58.5L117.2,60.2L116.2,64.0L115.2,65.5L115.0,67.2L114.2,68.5L114.0,70.0L113.2,71.0L112.5,74.5L111.5,75.8L110.8,75.5L108.8,70.2L108.5,68.2L107.5,66.2L106.5,61.8L105.0,59.2L103.5,58.2L101.8,58.2L100.0,59.8L97.2,64.2L96.5,66.2L94.2,68.2L6.5,68.8L5.5,69.2L3.2,71.8L3.5,73.0L7.5,73.8L12.8,74.0L15.0,74.5L23.5,74.8L26.0,75.2L35.0,75.8L39.5,76.5L47.8,76.8L64.0,78.5L71.8,78.8L91.2,80.8L97.8,81.0L98.8,80.5L100.0,79.0L100.5,79.0L102.0,82.2L103.2,88.0L105.0,93.0L105.2,95.2L107.5,99.0L109.0,99.8L110.5,99.8L112.8,98.2L114.5,95.5L115.8,91.5L116.8,90.0L117.2,87.8L118.8,85.0L119.2,82.8L122.8,75.0L123.2,72.8L125.5,69.0L126.0,69.5L126.5,71.5L127.2,78.2L128.2,81.8L129.2,89.5L130.0,91.5L131.2,100.8L132.2,105.2L133.5,108.8L134.5,110.2L136.0,111.5L138.2,111.2L140.8,107.2L142.5,103.2L142.8,101.5L144.5,97.5L145.8,93.0L146.8,91.2L147.5,87.8L148.5,86.2L149.8,81.8L151.2,80.0L152.0,80.5L152.5,81.5L153.2,85.5L154.2,87.5L155.2,91.0L156.5,91.8L159.5,92.2L162.0,92.0L163.2,91.0L164.5,89.2L167.2,82.5L168.5,81.2L177.2,81.2L178.2,81.0Z"/>
+      <path fill="#FF6F00" d="M772.5,124.2L754.8,92.5L753.8,91.5L752.5,91.2L751.5,91.8L746.5,98.2L745.5,99.0L740.5,105.8L729.0,119.8L725.8,124.5L727.0,125.2L771.2,125.2L772.2,125.0Z"/>
+    </svg>
   </header>
 
   <div class="col">
     <section class="card">
+      <div class="hero-top">
+        <div class="sync-pill">
+          <span class="sync-dot" id="syncDot"></span>
+          <span id="syncTime">Sinkron --:-- WIB</span>
+        </div>
+        <button type="button" class="cal-trigger" id="calToggle" aria-expanded="false" aria-controls="calPopover">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span id="calLabel">-- --- ----</span>
+        </button>
+      </div>
+
+      <div class="cal-popover" id="calPopover" role="dialog" aria-label="Pilih tanggal riwayat">
+        <div id="calBody"></div>
+        <div class="cal-footer">
+          <span class="cal-legend"><i></i>Ada riwayat</span>
+          <button type="button" class="cal-today-link" id="calTodayBtn">Hari Ini</button>
+        </div>
+      </div>
+
       <div class="hero-grid">
         <div class="gauge">
           <svg viewBox="0 0 160 160" aria-hidden="true">
@@ -166,7 +332,6 @@ footer{text-align:center;font-size:10.5px;color:var(--muted)}
           <div class="stat-row"><span id="remLabel">Sisa kuota aman</span><strong id="remVal">480 menit</strong></div>
         </div>
       </div>
-      <p class="advice" id="adviceBox">Menunggu rekaman paparan getaran dari perangkat.</p>
       <div class="anomaly" id="anomalyBox"></div>
     </section>
   </div>
@@ -204,13 +369,47 @@ const num = k => Math.max(0, parseFloat(q.get(k)) || 0);
 
 const ANOMALY_MAX = 30.0;
 const ANOMALY_JUMP = 18.0;
+const STORAGE_KEY = 'griptera_history_v1';
+
+const MONTH_NAMES_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+const MONTH_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const WEEKDAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 const now = new Date();
 const pad = n => String(n).padStart(2, '0');
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const dateStr = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const toDateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDateKey = key => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const isSameDay = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const isSameMonth = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+const formatIndoDate = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+
+const today = startOfDay(now);
+const todayKey = toDateKey(today);
 const timeStr = hm(now);
-$('syncTime').textContent = `${dateStr} · Sinkron ${timeStr} WIB`;
+
+function loadHistoryStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveHistoryStore(store) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch (e) {}
+}
 
 function parseActiveSessions(raw) {
   if (!raw || !raw.trim()) return [];
@@ -238,7 +437,6 @@ function parseActiveSessions(raw) {
     return { ahv, mins, gap, explicit: false };
   }).filter(Boolean);
 
-  // Hitung mundur waktu dengan memasukkan jeda istirahat ke selisih jam (tanpa digambar ke grafik)
   const totalSpanMins = items.reduce((acc, it) => acc + it.mins + it.gap, 0);
   let cursor = now.getTime() - totalSpanMins * 60000;
 
@@ -258,34 +456,64 @@ function parseActiveSessions(raw) {
   });
 }
 
-let sessions = parseActiveSessions(q.get('s') || '');
+const historyStore = loadHistoryStore();
+
+let initialSessions = parseActiveSessions(q.get('s') || '');
 const rawD = num('d');
-if (!sessions.length && rawD > 0) {
+if (!initialSessions.length && rawD > 0) {
   const estAhv = +(rawD * 4).toFixed(2);
   const sDate = new Date(now.getTime() - 30 * 60000);
-  sessions = [{
+  initialSessions = [{
     idx: 1, ahv: estAhv, mins: 30, gap: 0,
     start: hm(sDate), end: timeStr, range: `${hm(sDate)} - ${timeStr} WIB`,
     isAnomaly: estAhv >= ANOMALY_MAX
   }];
 }
 
-const calcA8FromSessions = sessions.length
-  ? Math.sqrt(sessions.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0) / 8)
-  : 0;
+const hasIncomingParams = q.has('s') || q.has('d') || q.has('p') || q.has('r');
+const targetParamDate = q.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(q.get('date')) ? q.get('date') : todayKey;
 
-const liveA8 = q.has('d') ? rawD : +calcA8FromSessions.toFixed(2);
-const liveDose = q.has('p') ? num('p') : (liveA8 ** 2 / 25) * 100;
-const liveRem = q.has('r') ? Math.max(0, parseInt(q.get('r'), 10) || 0) : 480;
-const totalMins = sessions.reduce((a, s) => a + s.mins, 0);
+if (hasIncomingParams) {
+  const calcA8 = initialSessions.length
+    ? Math.sqrt(initialSessions.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0) / 8)
+    : 0;
+  const a8 = q.has('d') ? rawD : +calcA8.toFixed(2);
+  const dose = q.has('p') ? num('p') : (a8 ** 2 / 25) * 100;
+  const rem = q.has('r') ? Math.max(0, parseInt(q.get('r'), 10) || 0) : 480;
+  const mins = initialSessions.reduce((a, s) => a + s.mins, 0);
+  historyStore[targetParamDate] = {
+    sessions: initialSessions,
+    a8,
+    dose,
+    rem,
+    totalMins: mins,
+    syncedAt: timeStr
+  };
+  saveHistoryStore(historyStore);
+}
 
-const weekLabels = [1, 2, 3, 4, 5, 6, 7].map(n => `Hari ${n}`);
-const weekValues = [liveA8, 0, 0, 0, 0, 0, 0];
-const monthLabels = [1, 2, 3, 4].map(n => `Minggu ${n}`);
-const monthValues = [liveA8, 0, 0, 0];
+// Calendar State
+let selectedDateKey = targetParamDate;
+let displayedMonth = new Date(parseDateKey(selectedDateKey).getFullYear(), parseDateKey(selectedDateKey).getMonth(), 1);
+let calNavView = 'days';
+let calDirection = 0;
+let yearAnchor = displayedMonth.getFullYear();
+let pendingFocusKey = null;
+let currentPeriod = 'harian';
 
-const level = v => v >= 5 ? 3 : v >= 2.5 ? 2 : v > 0 ? 1 : 0;
-const ink = v => ['var(--muted)', 'var(--safe)', 'var(--warn)', 'var(--danger)'][level(v)];
+// Active dashboard state
+let sessions = [];
+let liveA8 = 0;
+let liveDose = 0;
+let liveRem = 480;
+let totalMins = 0;
+let activeDateStr = formatIndoDate(today);
+let weekLabels = [];
+let weekValues = [];
+let monthLabels = [];
+let monthValues = [];
+
+const ink = v => v >= 5 ? 'var(--danger)' : v >= 2.5 ? 'var(--accent)' : v > 0 ? 'var(--text)' : 'var(--muted)';
 
 function sessionTagText(s) {
   if (s.isAnomaly) return `Anomali lonjakan (${s.ahv.toFixed(1)} m/s²)`;
@@ -303,15 +531,88 @@ function excelStatusText(s) {
   return 'STANDBY';
 }
 
-function initHero() {
-  const lv = Math.max(1, level(liveA8));
-  const root = $('app').style;
-  root.setProperty('--zone', ['', '#10b981', '#f59e0b', '#ef4444'][lv]);
-  root.setProperty('--zone-text', ['', 'var(--safe)', 'var(--warn)', 'var(--danger)'][lv]);
-  root.setProperty('--zone-bg', ['', 'rgba(16,185,129,.12)', 'rgba(245,158,11,.12)', 'rgba(239,68,68,.12)'][lv]);
-  root.setProperty('--zone-border', ['', 'rgba(16,185,129,.35)', 'rgba(245,158,11,.35)', 'rgba(239,68,68,.35)'][lv]);
+function buildPeriodArrays(baseKey) {
+  const baseDate = parseDateKey(baseKey);
+  const wLabels = [];
+  const wValues = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(baseDate);
+    d.setDate(baseDate.getDate() + i);
+    const rec = historyStore[toDateKey(d)];
+    wLabels.push(`H${i + 1}`);
+    wValues.push(rec ? rec.a8 : 0);
+  }
 
+  const mLabels = [];
+  const mValues = [];
+  for (let w = 0; w < 4; w++) {
+    let sum = 0, count = 0;
+    for (let dIdx = 0; dIdx < 7; dIdx++) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() + w * 7 + dIdx);
+      const rec = historyStore[toDateKey(d)];
+      if (rec && rec.a8 > 0) {
+        sum += rec.a8;
+        count++;
+      }
+    }
+    mLabels.push(`M${w + 1}`);
+    mValues.push(count > 0 ? +(sum / count).toFixed(2) : 0);
+  }
+  return { wLabels, wValues, mLabels, mValues };
+}
+
+function loadDateData(dateKey) {
+  selectedDateKey = dateKey;
+  const selDate = parseDateKey(dateKey);
+  displayedMonth = new Date(selDate.getFullYear(), selDate.getMonth(), 1);
+  activeDateStr = formatIndoDate(selDate);
+  const rec = historyStore[dateKey];
+
+  if (rec) {
+    sessions = rec.sessions || [];
+    liveA8 = rec.a8 || 0;
+    liveDose = rec.dose || 0;
+    liveRem = rec.rem !== undefined ? rec.rem : 480;
+    totalMins = rec.totalMins || sessions.reduce((a, s) => a + s.mins, 0);
+  } else {
+    sessions = [];
+    liveA8 = 0;
+    liveDose = 0;
+    liveRem = 480;
+    totalMins = 0;
+  }
+
+  // Always show date, month, and year on the calendar button
+  $('calLabel').textContent = activeDateStr;
+
+  const dot = $('syncDot');
+  if (dateKey === todayKey) {
+    const syncClock = rec && rec.syncedAt ? rec.syncedAt : timeStr;
+    dot.classList.remove('idle');
+    $('syncTime').textContent = `Sinkron ${syncClock} WIB`;
+  } else if (rec) {
+    dot.classList.remove('idle');
+    $('syncTime').textContent = `Riwayat · ${rec.syncedAt || 'Tersimpan'} WIB`;
+  } else {
+    dot.classList.add('idle');
+    $('syncTime').textContent = 'Belum ada riwayat';
+  }
+
+  const periods = buildPeriodArrays(dateKey);
+  weekLabels = periods.wLabels;
+  weekValues = periods.wValues;
+  monthLabels = periods.mLabels;
+  monthValues = periods.mValues;
+
+  initHero();
+  renderPeriod(currentPeriod);
+  renderCalendar();
+}
+
+function initHero() {
   const circ = 402.12;
+  $('ring').style.stroke = liveA8 > 5.0 ? 'var(--danger)' : 'var(--accent)';
   $('ring').style.strokeDashoffset = circ * (1 - Math.min(100, liveDose) / 100);
   $('ring').style.visibility = liveDose > 0 ? 'visible' : 'hidden';
 
@@ -325,30 +626,298 @@ function initHero() {
   if (excessA8 > 0) {
     $('remLabel').textContent = 'Kelebihan NAB';
     $('remVal').textContent = `+${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}%)`;
-    $('zoneBadge').textContent = `Bahaya +${excessA8.toFixed(2)}`;
-    $('adviceBox').textContent = `Paparan kumulatif melampaui NAB 5.0 m/s² sebesar +${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}% dosis). Hentikan penggunaan alat bergetar segera.`;
+    $('remVal').style.color = 'var(--danger)';
   } else {
     $('remLabel').textContent = 'Sisa kuota aman';
     $('remVal').textContent = liveA8 >= 5.0 ? '0 menit (stop)' : `${liveRem} menit`;
-    $('zoneBadge').textContent = ['', 'Zona Aman', 'Zona Waspada', 'Zona Bahaya'][lv];
-    $('adviceBox').textContent = [
-      '',
-      'Paparan kumulatif berada di bawah batas aman 5.0 m/s² (Permenaker No. 5/2018). Jeda istirahat otomatis dijeda dan tidak dicatat ke grafik.',
-      'Paparan kumulatif melampaui batas aksi 2.5 m/s². Jadwalkan jeda istirahat tangan atau periksa kondisi mekanis alat.',
-      'Paparan kumulatif tepat mencapai batas NAB 5.0 m/s². Hentikan pengoperasian alat bergetar untuk mencegah risiko HAVS.'
-    ][lv];
+    $('remVal').style.color = 'var(--text)';
   }
 
+  const box = $('anomalyBox');
   const anomalousSessions = sessions.filter(s => s.isAnomaly);
   if (anomalousSessions.length > 0) {
     const peak = Math.max(...anomalousSessions.map(s => s.ahv));
-    const box = $('anomalyBox');
     box.textContent = `Peringatan lonjakan tidak wajar (${peak.toFixed(2)} m/s²): Getaran melebihi kewajaran alat kerja tangan. Periksa kemungkinan benturan sensor atau kerusakan mekanis mesin.`;
     box.classList.add('show');
+  } else {
+    box.classList.remove('show');
+    box.textContent = '';
   }
 }
 
-// Grafik Garis (Line Chart) Bersih Tanpa Titik Berwarna
+/* ─── Calendar Builder ─────────────────────────────────────── */
+function buildMonthGrid(monthDate) {
+  const firstOfMonth = new Date(monthDate.getFullYear(), monthDate.getMonth(), 1);
+  const leading = firstOfMonth.getDay();
+  const gridStart = new Date(firstOfMonth);
+  gridStart.setDate(gridStart.getDate() - leading);
+
+  return Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(gridStart);
+    d.setDate(gridStart.getDate() + i);
+    return d;
+  });
+}
+
+function renderCalendar() {
+  const mIdx = displayedMonth.getMonth();
+  const yr = displayedMonth.getFullYear();
+  const selObj = parseDateKey(selectedDateKey);
+
+  let focusTarget = new Date(yr, mIdx, 1);
+  if (isSameMonth(selObj, displayedMonth)) focusTarget = selObj;
+  else if (isSameMonth(today, displayedMonth)) focusTarget = today;
+
+  const animClass = calNavView !== 'days'
+    ? 'anim-fade'
+    : calDirection > 0 ? 'anim-next' : calDirection < 0 ? 'anim-prev' : '';
+  calDirection = 0;
+
+  const chevLeft = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+  const chevRight = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+
+  const headerHtml = `
+    <div class="cal-hdr">
+      <button type="button" class="cal-icon-btn" data-cal-action="prev-month" aria-label="Bulan sebelumnya">${chevLeft}</button>
+      <div class="cal-nav-group">
+        <span class="tip-wrap">
+          <button type="button" class="cal-qbtn ${calNavView === 'months' ? 'active' : ''}" data-cal-action="view-months" aria-label="Pilih bulan">${MONTH_NAMES_ID[mIdx]}</button>
+          <span class="tip-box" role="tooltip">Pilih bulan</span>
+        </span>
+        <span class="tip-wrap">
+          <button type="button" class="cal-sep" data-cal-action="toggle-picker" aria-label="Navigasi cepat">|</button>
+          <span class="tip-box" role="tooltip">${calNavView === 'months' ? 'Pilih tahun' : 'Navigasi cepat'}</span>
+        </span>
+        <span class="tip-wrap">
+          <button type="button" class="cal-qbtn ${calNavView === 'years' ? 'active' : ''}" data-cal-action="view-years" aria-label="Pilih tahun">${yr}</button>
+          <span class="tip-box" role="tooltip">Pilih tahun</span>
+        </span>
+      </div>
+      <button type="button" class="cal-icon-btn" data-cal-action="next-month" aria-label="Bulan berikutnya">${chevRight}</button>
+    </div>
+  `;
+
+  let bodyHtml = '';
+
+  if (calNavView === 'days') {
+    const grid = buildMonthGrid(displayedMonth);
+    const dowHtml = WEEKDAYS_ID.map(d => `<div class="cal-dow">${d}</div>`).join('');
+    const cellsHtml = grid.map(date => {
+      const key = toDateKey(date);
+      const outside = !isSameMonth(date, displayedMonth);
+      const isTodayCell = isSameDay(date, today);
+      const isSel = key === selectedDateKey;
+      const isFuture = key > todayKey;
+      const rec = historyStore[key];
+      const hasEvent = Boolean(rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0)));
+      const tabIdx = isSameDay(date, focusTarget) ? 0 : -1;
+
+      const cls = [
+        'cal-day-btn',
+        outside ? 'outside' : '',
+        isTodayCell && !isSel ? 'today' : '',
+        isSel ? 'selected' : ''
+      ].filter(Boolean).join(' ');
+
+      const titleHint = hasEvent ? ` title="A(8): ${rec.a8.toFixed(2)} m/s² (${rec.totalMins || 0} mnt)"` : '';
+
+      return `
+        <div class="cal-cell" role="gridcell" aria-selected="${isSel}">
+          <button type="button" class="${cls}" data-date-key="${key}" tabindex="${tabIdx}" aria-label="${formatIndoDate(date)}"${titleHint} ${isFuture ? 'disabled' : ''}>
+            ${date.getDate()}
+            ${hasEvent && !isSel ? '<span class="cal-ev-dot"></span>' : ''}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    bodyHtml = `
+      <div class="cal-viewport">
+        <div class="${animClass}">
+          <div class="cal-dow-row">${dowHtml}</div>
+          <div class="cal-days-grid" id="calDaysGrid" role="grid" aria-label="${MONTH_NAMES_ID[mIdx]} ${yr}">
+            ${cellsHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (calNavView === 'months') {
+    const monthsHtml = MONTH_SHORT_ID.map((name, idx) => `
+      <button type="button" class="cal-pick-btn ${idx === mIdx ? 'active' : ''}" data-pick-month="${idx}">${name}</button>
+    `).join('');
+    bodyHtml = `
+      <div class="cal-viewport">
+        <div class="cal-picker-grid ${animClass}">${monthsHtml}</div>
+      </div>
+    `;
+  } else if (calNavView === 'years') {
+    const yearsHtml = Array.from({ length: 12 }, (_, i) => yearAnchor - 5 + i).map(y => `
+      <button type="button" class="cal-pick-btn ${y === yr ? 'active' : ''}" data-pick-year="${y}">${y}</button>
+    `).join('');
+    bodyHtml = `
+      <div class="cal-viewport">
+        <div class="${animClass}">
+          <div class="cal-decade-hdr">
+            <button type="button" class="cal-icon-btn" data-cal-action="prev-decade" aria-label="12 tahun sebelumnya">${chevLeft}</button>
+            <span class="cal-decade-label">${yearAnchor - 5}–${yearAnchor + 6}</span>
+            <button type="button" class="cal-icon-btn" data-cal-action="next-decade" aria-label="12 tahun berikutnya">${chevRight}</button>
+          </div>
+          <div class="cal-picker-grid">${yearsHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  $('calBody').innerHTML = headerHtml + bodyHtml;
+
+  if (pendingFocusKey) {
+    const targetBtn = $('calBody').querySelector(`[data-date-key="${pendingFocusKey}"]`);
+    pendingFocusKey = null;
+    if (targetBtn) targetBtn.focus();
+  }
+}
+
+function closeCalendar() {
+  $('calPopover').classList.remove('open');
+  $('calToggle').setAttribute('aria-expanded', 'false');
+}
+
+$('calToggle').addEventListener('click', () => {
+  const pop = $('calPopover');
+  const open = !pop.classList.contains('open');
+  pop.classList.toggle('open', open);
+  $('calToggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    const sel = parseDateKey(selectedDateKey);
+    displayedMonth = new Date(sel.getFullYear(), sel.getMonth(), 1);
+    yearAnchor = sel.getFullYear();
+    calNavView = 'days';
+    renderCalendar();
+  }
+});
+
+$('calBody').addEventListener('click', e => {
+  const actionBtn = e.target.closest('[data-cal-action]');
+  if (actionBtn) {
+    const act = actionBtn.dataset.calAction;
+    if (act === 'prev-month') {
+      calDirection = -1;
+      calNavView = 'days';
+      displayedMonth = addMonths(displayedMonth, -1);
+      renderCalendar();
+    } else if (act === 'next-month') {
+      calDirection = 1;
+      calNavView = 'days';
+      displayedMonth = addMonths(displayedMonth, 1);
+      renderCalendar();
+    } else if (act === 'view-months') {
+      calNavView = calNavView === 'months' ? 'days' : 'months';
+      renderCalendar();
+    } else if (act === 'view-years') {
+      yearAnchor = displayedMonth.getFullYear();
+      calNavView = calNavView === 'years' ? 'days' : 'years';
+      renderCalendar();
+    } else if (act === 'toggle-picker') {
+      if (calNavView === 'months') {
+        yearAnchor = displayedMonth.getFullYear();
+        calNavView = 'years';
+      } else {
+        calNavView = 'months';
+      }
+      renderCalendar();
+    } else if (act === 'prev-decade') {
+      yearAnchor -= 12;
+      renderCalendar();
+    } else if (act === 'next-decade') {
+      yearAnchor += 12;
+      renderCalendar();
+    }
+    return;
+  }
+
+  const monthBtn = e.target.closest('[data-pick-month]');
+  if (monthBtn) {
+    const m = Number(monthBtn.dataset.pickMonth);
+    displayedMonth = new Date(displayedMonth.getFullYear(), m, 1);
+    calNavView = 'days';
+    renderCalendar();
+    return;
+  }
+
+  const yearBtn = e.target.closest('[data-pick-year]');
+  if (yearBtn) {
+    const y = Number(yearBtn.dataset.pickYear);
+    displayedMonth = new Date(y, displayedMonth.getMonth(), 1);
+    calNavView = 'months';
+    renderCalendar();
+    return;
+  }
+
+  const dayBtn = e.target.closest('[data-date-key]');
+  if (dayBtn && !dayBtn.disabled) {
+    const key = dayBtn.dataset.dateKey;
+    closeCalendar();
+    loadDateData(key);
+  }
+});
+
+$('calBody').addEventListener('keydown', e => {
+  const active = document.activeElement;
+  if (!active || !active.dataset.dateKey) return;
+
+  const deltas = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  let targetDate = null;
+  const current = parseDateKey(active.dataset.dateKey);
+
+  if (e.key in deltas) {
+    targetDate = new Date(current);
+    targetDate.setDate(current.getDate() + deltas[e.key]);
+  } else if (e.key === 'Home' || e.key === 'End') {
+    const wd = current.getDay();
+    targetDate = new Date(current);
+    targetDate.setDate(current.getDate() + (e.key === 'Home' ? -wd : 6 - wd));
+  } else if (e.key === 'PageUp' || e.key === 'PageDown') {
+    targetDate = addMonths(current, e.key === 'PageUp' ? -1 : 1);
+    const maxDay = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0).getDate();
+    targetDate.setDate(Math.min(current.getDate(), maxDay));
+  }
+
+  if (!targetDate) return;
+  e.preventDefault();
+  const nextKey = toDateKey(targetDate);
+
+  if (!isSameMonth(targetDate, displayedMonth)) {
+    calDirection = targetDate < displayedMonth ? -1 : 1;
+    displayedMonth = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+    pendingFocusKey = nextKey;
+    renderCalendar();
+  } else {
+    const btn = $('calBody').querySelector(`[data-date-key="${nextKey}"]`);
+    if (btn) btn.focus();
+  }
+});
+
+$('calTodayBtn').addEventListener('click', () => {
+  calNavView = 'days';
+  closeCalendar();
+  loadDateData(todayKey);
+});
+
+document.addEventListener('click', e => {
+  if (!$('calPopover').classList.contains('open')) return;
+  if (!e.target.closest('#calPopover') && !e.target.closest('#calToggle')) {
+    closeCalendar();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('calPopover').classList.contains('open')) {
+    closeCalendar();
+    $('calToggle').focus();
+  }
+});
+
+/* ─── Chart & Logs ─────────────────────────────────────────── */
 function drawLineChart(points, digits, showNabThreshold) {
   const W = 420, H = 136;
   const padL = 14, padR = 46, padT = 22, padB = 22;
@@ -364,7 +933,6 @@ function drawLineChart(points, digits, showNabThreshold) {
     ? Math.max(6.0, Math.ceil(rawMax * 1.15))
     : Math.max(4.0, Math.ceil(rawMax * 1.2));
 
-  // Jika grafik harian punya beberapa sesi dengan rentang tinggi, beri ruang bawah proporsional agar naik-turun terlihat jelas
   if (!showNabThreshold && points.length > 1 && rawMin > 2) {
     minVal = Math.max(0, Math.floor(rawMin * 0.65));
   }
@@ -390,7 +958,6 @@ function drawLineChart(points, digits, showNabThreshold) {
     ? `${coords[0].x},${base} ${linePts} ${coords[coords.length - 1].x},${base}`
     : '';
 
-  // Skala sumbu Y kanan + garis referensi
   const midVal = +((minVal + maxVal) / 2).toFixed(1);
   let refLines = `
     <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--line)" stroke-width="1"/>
@@ -442,6 +1009,7 @@ const logRow = (title, note, val, tag, customColor) => {
 };
 
 function renderPeriod(key, btn) {
+  currentPeriod = key;
   if (btn) document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === btn));
   const titles = {
     harian: ['Tren intensitas sesi aktif', 'ahv (m/s²)', 'Log sesi terkena getaran'],
@@ -451,10 +1019,10 @@ function renderPeriod(key, btn) {
   ['chartTitle', 'chartUnit', 'logTitle'].forEach((id, i) => $(id).textContent = titles[i]);
 
   if (key === 'harian') {
+    const endLabel = selectedDateKey === todayKey ? timeStr : 'Selesai';
     const pts = sessions.length
       ? sessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
-      : [{ label: 'Awal', endLabel: timeStr, val: 0 }];
-    // false = tidak menampilkan garis NAB 5.0 di grafik ahv sesaat agar skala naik-turun sesi proporsional
+      : [{ label: 'Awal', endLabel, val: 0 }];
     drawLineChart(pts, 2, false);
 
     $('logList').innerHTML = sessions.length
@@ -465,19 +1033,25 @@ function renderPeriod(key, btn) {
           sessionTagText(s),
           s.isAnomaly ? 'var(--danger)' : null
         )).join('')
-      : logRow('Belum ada paparan getaran', 'Jeda diam/istirahat tidak dicatat', 0, 'Standby');
+      : logRow(
+          selectedDateKey === todayKey ? 'Belum ada paparan getaran' : `Tidak ada paparan (${activeDateStr})`,
+          'Jeda diam/istirahat tidak dicatat',
+          0,
+          'Standby'
+        );
   } else if (key === 'mingguan') {
     drawLineChart(weekValues.map((val, i) => ({ label: `H${i + 1}`, val })), 2, true);
     const excessNote = liveA8 > 5 ? ` · Lebih +${(liveA8 - 5).toFixed(2)} m/s² dari NAB` : '';
-    $('logList').innerHTML = logRow(`${dateStr} (Hari ke-1)`, `Total terpapar ${totalMins} menit${excessNote}`, liveA8, liveA8 > 5 ? 'Melebihi NAB' : 'A(8) harian')
-      + logRow('Hari ke-2 sampai ke-7', 'Menunggu sesi kerja berikutnya', 0, 'Belum ada data');
+    $('logList').innerHTML = logRow(`${activeDateStr} (Hari ke-1)`, `Total terpapar ${totalMins} menit${excessNote}`, liveA8, liveA8 > 5 ? 'Melebihi NAB' : 'A(8) harian')
+      + logRow('Hari ke-2 sampai ke-7', 'Rekap siklus 7 hari dari tanggal terpilih', 0, 'Belum ada data');
   } else {
+    const selObj = parseDateKey(selectedDateKey);
     drawLineChart(monthValues.map((val, i) => ({ label: `M${i + 1}`, val })), 2, true);
-    $('logList').innerHTML = logRow(now.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }), 'Siklus reset otomatis tiap 30 hari kerja', liveA8, 'Minggu ke-1');
+    $('logList').innerHTML = logRow(selObj.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }), 'Siklus reset otomatis tiap 30 hari kerja', liveA8, 'Minggu ke-1');
   }
 }
 
-// Generator File Excel (.XLSX) + 3 Grafik Garis Native Tanpa Titik Berwarna
+/* ─── Excel Export ─────────────────────────────────────────── */
 const NS = 'http://schemas.openxmlformats.org/';
 const REL = NS + 'officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -533,7 +1107,7 @@ async function exportExcelWithCharts() {
     const excessA8 = +(liveA8 - 5.0).toFixed(2);
     const overallStatus = excessA8 > 0
       ? `LEBIH +${excessA8.toFixed(2)} m/s2 DARI NAB`
-      : (liveA8 >= 2.5 ? 'WASPADA (EAV)' : (liveA8 > 0 ? 'AMAN' : 'STANDBY'));
+      : (liveA8 >= 2.5 ? 'WASPADA (EAV)' : (liveA8 > 0 ? 'NORMAL' : 'STANDBY'));
 
     const period = (labels, values) => labels.map((l, i) => ({
       label: l, durasi: i ? 0 : totalMins, status: i ? 'BELUM ADA DATA' : overallStatus, nilai: +values[i].toFixed(2)
@@ -546,7 +1120,7 @@ async function exportExcelWithCharts() {
     const monthly = period(monthLabels, monthValues);
 
     addRow([['LAPORAN AUDIT PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA', 1]]);
-    addRow([[`Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${dateStr} ${timeStr} WIB`, 0]]);
+    addRow([[`Tanggal Data: ${activeDateStr} | Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${formatIndoDate(today)} ${timeStr} WIB`, 0]]);
     addRow([
       ['A(8) Kumulatif:', 2],
       [+liveA8.toFixed(2), 4],
@@ -558,13 +1132,13 @@ async function exportExcelWithCharts() {
 
     const tables = [
       [addTable('1. TABEL PAPARAN HARIAN (HANYA SESI TERPAPAR GETARAN)', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Kategori Intensitas', 'Getaran ahv (m/s2)'], daily), daily, 'Grafik 1: Tren Getaran Harian (ahv)', 'Getaran ahv (m/s2)', '18181B'],
-      [addTable('2. TABEL REKAPITULASI MINGGUAN (SIKLUS 7 HARI)', ['No', 'Hari Kerja', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], weekly), weekly, 'Grafik 2: Rekap Paparan Mingguan A(8)', 'Paparan A(8) (m/s2)', '047857'],
-      [addTable('3. TABEL REKAPITULASI BULANAN (ROLLING 30 HARI)', ['No', 'Periode Minggu', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], monthly), monthly, 'Grafik 3: Rekap Paparan Bulanan A(8)', 'Paparan A(8) (m/s2)', 'B45309']
+      [addTable('2. TABEL REKAPITULASI MINGGUAN (SIKLUS 7 HARI)', ['No', 'Hari Kerja', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], weekly), weekly, 'Grafik 2: Rekap Paparan Mingguan A(8)', 'Paparan A(8) (m/s2)', 'FF760A'],
+      [addTable('3. TABEL REKAPITULASI BULANAN (ROLLING 30 HARI)', ['No', 'Periode Minggu', 'Total Durasi (Menit)', 'Status K3', 'Paparan A(8) (m/s2)'], monthly), monthly, 'Grafik 3: Rekap Paparan Bulanan A(8)', 'Paparan A(8) (m/s2)', 'FF6F00']
     ];
 
     const zip = new JSZip();
     const type = (part, kind) => `<Override PartName="/xl/${part}.xml" ContentType="application/vnd.openxmlformats-officedocument.${kind}+xml"/>`;
-    zip.file('[Content_Types].xml', `${HEAD}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('workbook', 'spreadsheetml.sheet.main')}${type('worksheets/sheet1', 'spreadsheetml.worksheet')}${type('styles', 'spreadsheetml.styles')}${type('drawings/drawing1', 'drawing')}${[1, 2, 3].map(n => type('charts/chart' + n, 'drawingml.chart')).join('')}</Types>`);
+    zip.file('[Content_Types].xml', `${HEAD}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('workbook', 'spreadsheetml.sheet.main')}${type('worksheets/sheet1', 'spreadsheetml.worksheet')}${type('styles', 'spreadsheetml.styles')}${type('drawings/drawing1', 'drawing')}${[1, 2, 3].map(n => type('charts/chart' + n, 'drawingml.chart')).join('')}</Types>`);
     zip.file('_rels/.rels', rels([['officeDocument', 'xl/workbook.xml']]));
     zip.file('xl/workbook.xml', `${HEAD}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><sheets><sheet name="${SHEET}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
     zip.file('xl/_rels/workbook.xml.rels', rels([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]));
@@ -573,7 +1147,7 @@ async function exportExcelWithCharts() {
     const xf = (fmt, font, fillId, border) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fillId}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>`;
     zip.file('xl/styles.xml', `${HEAD}<styleSheet xmlns="${NS}spreadsheetml/2006/main">
 <fonts count="3"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF09090B"/><name val="Calibri"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFACC15"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFF760A"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left', 'right', 'top', 'bottom'].map(side).join('')}<diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="5">${xf(0, 0, 0, 0)}${xf(0, 1, 0, 0)}${xf(0, 2, 2, 1)}${xf(0, 0, 0, 1)}${xf(2, 0, 0, 1)}</cellXfs></styleSheet>`);
@@ -591,7 +1165,7 @@ async function exportExcelWithCharts() {
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Laporan_Audit_HAVS_GRIPTERA_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.xlsx`;
+    a.download = `Laporan_Audit_HAVS_GRIPTERA_${selectedDateKey}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -604,8 +1178,7 @@ async function exportExcelWithCharts() {
   }
 }
 
-initHero();
-renderPeriod('harian');
+loadDateData(selectedDateKey);
 </script>
 </body>
 </html>
