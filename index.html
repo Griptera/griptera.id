@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
 <style>
 :root{
   --bg:#f4f4f5;--card:#ffffff;--raise:#f4f4f5;--line:#e4e4e7;--tick:#a1a1aa;
@@ -28,6 +29,10 @@
     --logo-a-start:#FAFAFA;--logo-a-mid:#FFB07A;
   }
 }
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:hidden}
 *{box-sizing:border-box;margin:0;padding:0}
 body{
   background:var(--bg);color:var(--text);
@@ -324,7 +329,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .chart-wrap{width:100%;overflow:hidden}
 .chart-wrap svg{width:100%;height:152px;display:block}
 
-/* Catatan Paparan (Seragam untuk Harian, Mingguan, dan Bulanan) */
+/* Catatan Paparan */
 .row{
   display:flex;justify-content:space-between;align-items:center;gap:10px;
   padding:8px 0;border-top:1px solid var(--line);
@@ -366,7 +371,7 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
 </style>
 </head>
 <body>
-<!-- Signal-Aware Loading Overlay (Circular Ring encircling Standalone G Mark) -->
+<!-- Signal-Aware Loading Overlay -->
 <div class="loader-overlay hidden" id="loadingScreen" role="status" aria-live="polite">
   <div class="loader-ring-wrap">
     <svg class="loader-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
@@ -467,7 +472,7 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
         <div class="stats">
           <div class="stat-row"><span>Dosis harian</span><strong id="doseVal">0.0%</strong></div>
           <div class="stat-row"><span>Durasi aktif</span><strong id="totalDurVal">0 menit</strong></div>
-          <div class="stat-row"><span id="remLabel">Sisa kuota aman</span><strong id="remVal">480 menit</strong></div>
+          <div class="stat-row"><span id="remLabel">Sisa kuota waktu</span><strong id="remVal">480 menit</strong></div>
         </div>
       </div>
     </section>
@@ -484,8 +489,8 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
     <section class="card">
       <div id="chartPanel">
         <div class="head">
-          <h2 id="chartTitle"></h2>
-          <span class="meta" id="chartUnit"></span>
+          <h2 id="chartTitle">Grafik paparan harian</h2>
+          <span class="meta" id="chartUnit">ahv (m/s²)</span>
         </div>
         <div class="chart-wrap" id="chartBars"></div>
       </div>
@@ -514,7 +519,24 @@ const num = k => Math.max(0, parseFloat(q.get(k)) || 0);
 
 const STORAGE_KEY = 'griptera_history_v1';
 
-/* ─── Signal-Aware Entry Loader (Circular Ring encircling G) ── */
+/* ─── Lenis Smooth Scroll ──────────────────────────────────── */
+let lenis = null;
+if (typeof Lenis !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  lenis = new Lenis({
+    duration: 1.05,
+    easing: t => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+    smoothWheel: true,
+    wheelMultiplier: 0.95,
+    touchMultiplier: 1.1
+  });
+  function raf(time) {
+    lenis.raf(time);
+    requestAnimationFrame(raf);
+  }
+  requestAnimationFrame(raf);
+}
+
+/* ─── Signal-Aware Entry Loader ────────────────────────────── */
 function detectWeakSignal() {
   if (q.get('slow') === '1') return { weak: true, reason: 'Simulasi sinyal lambat aktif' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -555,6 +577,7 @@ function detectWeakSignal() {
     if (revealed) return;
     revealed = true;
     overlay.classList.add('hidden');
+    if (lenis) lenis.resize();
   };
 
   if (status.weak) {
@@ -727,29 +750,19 @@ let weekDaysData = [];
 let monthWeeksData = [];
 let monthlySummary = { avgA8: 0, avgMins: 0, activeWeeks: 0, periodRange: '' };
 
-// Warna & Status Tunggal Seragam: Bahaya (>= 5.0), Waspada (2.5 - 4.99), Aman (< 2.5), Standby (0)
+// Warna & Klasifikasi Intensitas: Tinggi (>= 5.0), Sedang (2.5 - 4.99), Rendah (< 2.5), Standby (0)
 const levelColor = v => v >= 5.0 ? 'var(--danger)' : v >= 2.5 ? 'var(--warn)' : 'var(--safe)';
 const ink = v => v > 0 ? levelColor(v) : 'var(--muted)';
 
 function statusLabel(val) {
-  if (val >= 5.0) return 'Bahaya';
-  if (val >= 2.5) return 'Waspada';
-  if (val > 0) return 'Aman';
+  if (val >= 5.0) return 'Intensitas Tinggi';
+  if (val >= 2.5) return 'Intensitas Sedang';
+  if (val > 0) return 'Intensitas Rendah';
   return 'Standby';
 }
 
-/* ─── Perhitungan Mingguan & Rata-rata Bulanan ────────────────
-   1. Mingguan:
-      - Dimulai dari Senin (Hari ke-1) s/d Minggu (Hari ke-7).
-      - Label disederhanakan menjadi "Hari ke-1" s/d "Hari ke-7".
-      - Jika belum ada data/catatan paparan, seluruh nilai tercatat 0.
-   2. Bulanan:
-      - Dimulai sejak minggu pertama kali alat digunakan (bukan tgl 1 awal bulan).
-      - Mengakumulasi data mingguan yang ada lalu menghitung nilai rata-ratanya per bulan.
-      - Menampilkan rentang minggu dan tanggal saat alat digunakan.
-──────────────────────────────────────────────────────────────── */
 function getMondayOfWeek(d) {
-  const dayOfWeek = d.getDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+  const dayOfWeek = d.getDay();
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const mon = new Date(d);
   mon.setDate(d.getDate() + diffToMonday);
@@ -791,7 +804,7 @@ function buildPeriodArrays(baseKey) {
     });
   }
 
-  // 2. Bulanan: Dimulai sejak minggu pertama kali alat digunakan
+  // 2. Bulanan (Mulai minggu pertama kali alat digunakan)
   const firstUsedDate = getFirstDeviceUsageDate();
   const mWeeks = [];
 
@@ -863,7 +876,6 @@ function buildPeriodArrays(baseKey) {
     });
   }
 
-  // Akumulasi data mingguan yang ada lalu hitung nilai rata-ratanya per bulan
   const activeWeeksList = mWeeks.filter(w => w.hasData);
   const monthlyAvgA8 = activeWeeksList.length > 0
     ? +(activeWeeksList.reduce((acc, w) => acc + w.a8, 0) / activeWeeksList.length).toFixed(2)
@@ -947,7 +959,7 @@ function initHero() {
     $('remVal').textContent = `+${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}%)`;
     $('remVal').style.color = 'var(--danger)';
   } else {
-    $('remLabel').textContent = 'Sisa kuota aman';
+    $('remLabel').textContent = 'Sisa kuota waktu';
     $('remVal').textContent = liveA8 >= 5.0 ? '0 menit (stop)' : `${liveRem} menit`;
     $('remVal').style.color = 'var(--text)';
   }
@@ -1083,11 +1095,13 @@ function renderCalendar() {
     pendingFocusKey = null;
     if (targetBtn) targetBtn.focus();
   }
+  if (lenis) lenis.resize();
 }
 
 function closeCalendar() {
   $('calPopover').classList.remove('open');
   $('calToggle').setAttribute('aria-expanded', 'false');
+  if (lenis) lenis.resize();
 }
 
 $('calToggle').addEventListener('click', () => {
@@ -1101,6 +1115,8 @@ $('calToggle').addEventListener('click', () => {
     yearAnchor = sel.getFullYear();
     calNavView = 'days';
     renderCalendar();
+  } else if (lenis) {
+    lenis.resize();
   }
 });
 
@@ -1225,15 +1241,14 @@ document.addEventListener('keydown', e => {
   }
 });
 
-/* ─── Scale-Adaptive Line Chart (Bebas Tumpang Tindih Sumbu) ──
-   - Sumbu nilai di kiri (axisX = 44), titik data pertama diberi jarak
-     innerPadL = 32px agar angka awal & label tidak bertabrakan dengan sumbu.
-   - Angka nilai pada titik 0 ditempatkan jelas di atas garis sumbu X (base - 9).
+/* ─── Scale-Adaptive Line Chart ───────────────────────────────
+   Titik awal dimulai rapat dekat sumbu Y (innerPadL = 10px) tanpa
+   gap berlebihan di sisi kiri maupun tumpang tindih garis sumbu.
 ───────────────────────────────────────────────────────────── */
 function drawLineChart(points, digits, mode = 'harian') {
   const W = 420, H = 152;
-  const padL = 44, padR = 16, padT = 24, padB = 26;
-  const innerPadL = 32, innerPadR = 26;
+  const padL = 38, padR = 14, padT = 24, padB = 26;
+  const innerPadL = 10, innerPadR = 16;
   const axisX = padL;
   const rightEdge = W - padR;
   const dataStartX = axisX + innerPadL;
@@ -1329,7 +1344,7 @@ function drawLineChart(points, digits, mode = 'harian') {
 
   const pointDots = coords.map(c => {
     const col = levelColor(c.val);
-    return `<circle cx="${c.x}" cy="${c.y}" r="3.3" fill="${col}" stroke="var(--card)" stroke-width="1.4"/>`;
+    return `<circle cx="${c.x}" cy="${c.y}" r="3.2" fill="${col}" stroke="var(--card)" stroke-width="1.3"/>`;
   }).join('');
 
   const valTexts = coords.map((c, i) => {
@@ -1346,7 +1361,7 @@ function drawLineChart(points, digits, mode = 'harian') {
   `).join('');
 
   $('chartBars').innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik garis paparan">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik paparan">
       <defs>
         <linearGradient id="vibStrokeGrad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${base}">
           <stop offset="0%" stop-color="var(--danger)"/>
@@ -1407,12 +1422,11 @@ function renderPeriod(key, btn) {
     triggerSmoothPanelGlide(dir);
   }
 
-  // Istilah diseragamkan menggunakan "Paparan" di semua tampilan
   const titles = {
-    harian: ['Tren paparan sesi aktif', 'ahv (m/s²)', 'Catatan paparan', 'Harian'],
-    mingguan: ['Rekap paparan mingguan', 'A(8) m/s²', 'Catatan paparan', 'Mingguan'],
+    harian: ['Grafik paparan harian', 'ahv (m/s²)', 'Catatan paparan', 'Harian'],
+    mingguan: ['Grafik paparan mingguan', 'A(8) m/s²', 'Catatan paparan', 'Mingguan'],
     bulanan: [
-      'Rata-rata paparan bulanan',
+      'Grafik paparan bulanan',
       monthlySummary.activeWeeks > 0 ? `Rata-rata: ${monthlySummary.avgA8.toFixed(2)} m/s²` : 'A(8) m/s²',
       'Catatan paparan',
       'Bulanan'
@@ -1441,7 +1455,6 @@ function renderPeriod(key, btn) {
           'Standby'
         );
   } else if (key === 'mingguan') {
-    // Label hari menggunakan format tunggal: Hari ke-1 s/d Hari ke-7
     drawLineChart(weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })), 2, 'mingguan');
 
     $('logList').innerHTML = weekDaysData.map(d => logRow(
@@ -1474,9 +1487,11 @@ function renderPeriod(key, btn) {
 
     $('logList').innerHTML = weeklyRowsHtml + monthlyAvgRowHtml;
   }
+
+  if (lenis) lenis.resize();
 }
 
-/* ─── Excel Export (Border Tegas & Semua Isi Rata Tengah) ───── */
+/* ─── Excel Export ─────────────────────────────────────────── */
 const NS = 'http://schemas.openxmlformats.org/';
 const REL = NS + 'officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -1495,7 +1510,7 @@ function lineChartXml(title, series, start, data, color, id) {
 <c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${esc(series)}</c:v></c:tx>
 <c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></c:spPr>
 <c:marker><c:symbol val="none"/></c:marker>
-<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:strRef></c:cat>
+<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:cat>
 <c:val><c:numRef><c:f>${SHEET}!$E$${start}:$E$${end}</c:f><c:numCache><c:formatCode>0.00</c:formatCode>${count}${pts('nilai')}</c:numCache></c:numRef></c:val></c:ser>
 <c:axId val="${id}"/><c:axId val="${id + 1}"/></c:lineChart>
 <c:catAx>${axis(id, id + 1, 'b')}<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>
@@ -1512,7 +1527,7 @@ async function exportExcelWithCharts() {
 
     let rows = '', r = 1;
     const merges = [];
-    const colMaxLens = [6, 26, 18, 18, 24];
+    const colMaxLens = [6, 26, 18, 20, 24];
 
     const trackWidth = (colIdx, val, styleId) => {
       const str = typeof val === 'number' ? val.toFixed(styleId === 5 ? 2 : 0) : String(val);
@@ -1599,7 +1614,7 @@ async function exportExcelWithCharts() {
       nilai: +monthlySummary.avgA8.toFixed(2)
     };
 
-    // Banner Judul Utama & Ringkasan (Semua sel ber-border tegas dan rata tengah)
+    // Banner Judul Utama & Ringkasan
     addRow([['LAPORAN AUDIT PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA', 1]], { ht: 28, mergeAcross: true });
     addRow([[`Tanggal Data: ${activeDateStr} | Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${formatIndoDate(today)} ${timeStr} WIB`, 7]], { ht: 21, mergeAcross: true });
     addRow([
@@ -1612,9 +1627,9 @@ async function exportExcelWithCharts() {
     addRow([], { ht: 14 });
 
     const tables = [
-      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily), daily, 'Grafik 1: Tren Paparan Harian (ahv)', 'Paparan ahv (m/s2)', '18181B'],
-      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly), weekly, 'Grafik 2: Rekap Paparan Mingguan A(8)', 'Paparan A(8) (m/s2)', 'FF6B00'],
-      [addTable('3. CATATAN PAPARAN BULANAN (RATA-RATA)', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik 3: Rata-rata Paparan Bulanan A(8)', 'Rata-rata Paparan A(8) (m/s2)', 'E66000']
+      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily), daily, 'Grafik Paparan Harian (ahv)', 'Paparan ahv (m/s2)', '18181B'],
+      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly), weekly, 'Grafik Paparan Mingguan A(8)', 'Paparan A(8) (m/s2)', 'FF6B00'],
+      [addTable('3. CATATAN PAPARAN BULANAN (RATA-RATA)', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan A(8)', 'Rata-rata Paparan A(8) (m/s2)', 'E66000']
     ];
 
     const zip = new JSZip();
@@ -1624,7 +1639,6 @@ async function exportExcelWithCharts() {
     zip.file('xl/workbook.xml', `${HEAD}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><sheets><sheet name="${SHEET}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
     zip.file('xl/_rels/workbook.xml.rels', rels([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]));
 
-    // Border tegas/tebal (style="medium" warna #18181B) & semua isi rata tengah (horizontal="center")
     const side = n => `<${n} style="medium"><color rgb="FF18181B"/></${n}>`;
     const borderBold = `<border>${['left', 'right', 'top', 'bottom'].map(side).join('')}<diagonal/></border>`;
     const alCenter = '<alignment horizontal="center" vertical="center" wrapText="1"/>';
