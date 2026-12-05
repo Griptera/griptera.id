@@ -336,13 +336,6 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 }
 .row:first-child{border-top:0;padding-top:2px}
 .row:last-child{padding-bottom:0}
-.row.summary-row{
-  margin-top:6px;
-  padding:9px 10px;
-  background:var(--raise);
-  border:1px solid var(--line);
-  border-radius:10px;
-}
 .row-title{font-size:12.5px;font-weight:700;color:var(--text)}
 .val{text-align:right;white-space:nowrap}
 .val strong{display:block;font-size:12.5px;font-weight:700}
@@ -829,6 +822,7 @@ function buildPeriodArrays(baseKey) {
       mWeeks.push({
         weekNum: w + 1,
         seqLabel: `Minggu ke-${w + 1}`,
+        spanText: '',
         dateNote: 'Belum ada pemakaian alat',
         a8: 0,
         mins: 0,
@@ -856,7 +850,7 @@ function buildPeriodArrays(baseKey) {
   for (let w = 0; w < 4; w++) {
     let sumA8 = 0;
     let sumMins = 0;
-    const usedDates = [];
+    let activeCount = 0;
 
     const wStart = new Date(anchorMonday);
     wStart.setDate(anchorMonday.getDate() + w * 7);
@@ -870,21 +864,21 @@ function buildPeriodArrays(baseKey) {
       if (rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0))) {
         sumA8 += +(rec.a8 || 0);
         sumMins += +(rec.totalMins || 0);
-        usedDates.push(d);
+        activeCount++;
       }
     }
 
-    const activeCount = usedDates.length;
     const avgA8 = activeCount > 0 ? +(sumA8 / activeCount).toFixed(2) : 0;
     const avgMins = activeCount > 0 ? Math.round(sumMins / activeCount) : 0;
     const spanText = `${formatShortDayMonth(wStart)} – ${formatIndoDate(wEnd)}`;
     const dateNote = activeCount > 0
-      ? `${spanText} · Dipakai: ${usedDates.map(formatShortDayMonth).join(', ')}`
+      ? `${spanText} · Durasi ${avgMins} menit`
       : `${spanText} · Tidak ada paparan`;
 
     mWeeks.push({
       weekNum: w + 1,
       seqLabel: `Minggu ke-${w + 1}`,
+      spanText,
       dateNote,
       a8: avgA8,
       mins: avgMins,
@@ -1414,9 +1408,9 @@ function drawLineChart(points, digits, mode = 'harian') {
   `;
 }
 
-const logRow = (title, note, val, tag, isSummary = false) => {
+const logRow = (title, note, val, tag) => {
   const c = ink(val);
-  return `<div class="row${isSummary ? ' summary-row' : ''}"><div><div class="row-title">${title}</div><div class="meta">${note}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${tag}</span></div></div>`;
+  return `<div class="row"><div><div class="row-title">${title}</div><div class="meta">${note}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${tag}</span></div></div>`;
 };
 
 function triggerSmoothPanelGlide(dir) {
@@ -1447,24 +1441,9 @@ function renderPeriod(key, btn) {
   }
 
   const titles = {
-    harian: [
-      'Grafik paparan harian',
-      dailySummary.activeSessions > 0 ? `Rata-rata: ${dailySummary.avgAhv.toFixed(2)} m/s²` : 'ahv (m/s²)',
-      'Catatan paparan',
-      'Harian'
-    ],
-    mingguan: [
-      'Grafik paparan mingguan',
-      weeklySummary.activeDays > 0 ? `Rata-rata: ${weeklySummary.avgA8.toFixed(2)} m/s²` : 'A(8) m/s²',
-      'Catatan paparan',
-      'Mingguan'
-    ],
-    bulanan: [
-      'Grafik paparan bulanan',
-      monthlySummary.activeWeeks > 0 ? `Rata-rata: ${monthlySummary.avgA8.toFixed(2)} m/s²` : 'A(8) m/s²',
-      'Catatan paparan',
-      'Bulanan'
-    ]
+    harian: ['Grafik paparan harian', 'ahv (m/s²)', 'Catatan paparan', 'Harian'],
+    mingguan: ['Grafik paparan mingguan', 'A(8) m/s²', 'Catatan paparan', 'Mingguan'],
+    bulanan: ['Grafik paparan bulanan', 'A(8) m/s²', 'Catatan paparan', 'Bulanan']
   }[key];
   ['chartTitle', 'chartUnit', 'logTitle', 'logMeta'].forEach((id, i) => $(id).textContent = titles[i]);
 
@@ -1475,7 +1454,7 @@ function renderPeriod(key, btn) {
       : [{ label: 'Awal', endLabel, val: 0 }];
     drawLineChart(pts, 2, 'harian');
 
-    const dailyRowsHtml = sessions.length
+    $('logList').innerHTML = sessions.length
       ? sessions.map(s => logRow(
           s.range,
           `Sesi ${s.idx} · Durasi ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}`,
@@ -1488,66 +1467,24 @@ function renderPeriod(key, btn) {
           0,
           'Standby'
         );
-
-    const dailyAvgNote = dailySummary.activeSessions > 0
-      ? `${activeDateStr} · Rata-rata ${dailySummary.activeSessions} sesi aktif (${dailySummary.avgMins} mnt/sesi)`
-      : 'Belum ada pemakaian alat';
-
-    const dailyAvgRowHtml = logRow(
-      'Rata-rata Harian',
-      dailyAvgNote,
-      dailySummary.avgAhv,
-      statusLabel(dailySummary.avgAhv),
-      true
-    );
-
-    $('logList').innerHTML = dailyRowsHtml + dailyAvgRowHtml;
   } else if (key === 'mingguan') {
     drawLineChart(weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })), 2, 'mingguan');
 
-    const weeklyRowsHtml = weekDaysData.map(d => logRow(
+    $('logList').innerHTML = weekDaysData.map(d => logRow(
       d.seqLabel,
       d.hasData ? `${d.dateLabel} · Durasi ${d.mins} menit` : `${d.dateLabel} · Tidak ada paparan`,
       d.a8,
       statusLabel(d.a8)
     )).join('');
-
-    const weeklyAvgNote = weeklySummary.activeDays > 0
-      ? `${weeklySummary.periodRange} · Rata-rata ${weeklySummary.activeDays} hari aktif (${weeklySummary.avgMins} mnt/hari)`
-      : `${weeklySummary.periodRange} · Belum ada pemakaian alat`;
-
-    const weeklyAvgRowHtml = logRow(
-      'Rata-rata Mingguan',
-      weeklyAvgNote,
-      weeklySummary.avgA8,
-      statusLabel(weeklySummary.avgA8),
-      true
-    );
-
-    $('logList').innerHTML = weeklyRowsHtml + weeklyAvgRowHtml;
   } else {
     drawLineChart(monthWeeksData.map(w => ({ label: w.seqLabel, val: w.a8 })), 2, 'bulanan');
 
-    const monthlyRowsHtml = monthWeeksData.map(w => logRow(
+    $('logList').innerHTML = monthWeeksData.map(w => logRow(
       w.seqLabel,
       w.dateNote,
       w.a8,
       statusLabel(w.a8)
     )).join('');
-
-    const monthlyAvgNote = monthlySummary.activeWeeks > 0
-      ? `${monthlySummary.periodRange} · Rata-rata ${monthlySummary.activeWeeks} minggu aktif (${monthlySummary.avgMins} mnt/hari)`
-      : 'Belum ada pemakaian alat';
-
-    const monthlyAvgRowHtml = logRow(
-      'Rata-rata Bulanan',
-      monthlyAvgNote,
-      monthlySummary.avgA8,
-      statusLabel(monthlySummary.avgA8),
-      true
-    );
-
-    $('logList').innerHTML = monthlyRowsHtml + monthlyAvgRowHtml;
   }
 
   if (lenis) lenis.resize();
@@ -1677,7 +1614,7 @@ async function exportExcelWithCharts() {
     };
 
     const monthly = monthWeeksData.map(w => ({
-      label: `${w.seqLabel} (${w.dateNote.split(' · ')[0]})`,
+      label: w.spanText ? `${w.seqLabel} (${w.spanText})` : w.seqLabel,
       durasi: w.mins,
       status: statusLabel(w.a8),
       nilai: +w.a8.toFixed(2)
@@ -1710,7 +1647,7 @@ async function exportExcelWithCharts() {
 
     const zip = new JSZip();
     const type = (part, kind) => `<Override PartName="/xl/${part}.xml" ContentType="application/vnd.openxmlformats-officedocument.${kind}+xml"/>`;
-    zip.file('[Content_Types].xml', `${HEAD}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('workbook', 'spreadsheetml.sheet.main')}${type('worksheets/sheet1', 'spreadsheetml.worksheet')}${type('styles', 'spreadsheetml.styles')}${type('drawings/drawing1', 'drawing')}${[1, 2, 3].map(n => type('charts/chart' + n, 'drawingml.chart')).join('')}</Types>`);
+    zip.file('[Content_Types].xml', `${HEAD}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('workbook', 'spreadsheetml.sheet.main')}${type('worksheets/sheet1', 'spreadsheetml.worksheet')}${type('styles', 'spreadsheetml.styles')}${type('drawings/drawing1', 'drawing')}${[1, 2, 3].map(n => type('charts/chart' + n, 'drawingml.chart')).join('')}</Types>`);
     zip.file('_rels/.rels', rels([['officeDocument', 'xl/workbook.xml']]));
     zip.file('xl/workbook.xml', `${HEAD}<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><sheets><sheet name="${SHEET}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
     zip.file('xl/_rels/workbook.xml.rels', rels([['worksheet', 'worksheets/sheet1.xml'], ['styles', 'styles.xml']]));
@@ -1732,9 +1669,9 @@ async function exportExcelWithCharts() {
 <fills count="5">
   <fill><patternFill patternType="none"/></fill>
   <fill><patternFill patternType="gray125"/></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FFFF6B00"/><bgColor indexed="64"/></patternFill></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FF18181B"/><bgColor indexed="64"/></patternFill></fill>
-  <fill><patternFill patternType="solid"><fgColor rgb="FFF4F4F5"/><bgColor indexed="64"/></patternFill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFFF6B00"/><bgColor indexed="64"/></fill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FF18181B"/><bgColor indexed="64"/></fill></fill>
+  <fill><patternFill patternType="solid"><fgColor rgb="FFF4F4F5"/><bgColor indexed="64"/></fill></fill>
 </fills>
 <borders count="2">
   <border><left/><right/><top/><bottom/><diagonal/></border>
