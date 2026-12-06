@@ -321,7 +321,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .swipe-viewport{
   width:100%;
   overflow:hidden;
-  transition:height .3s cubic-bezier(.22,1,.36,1);
+  transition:height .34s cubic-bezier(.22,1,.36,1);
 }
 .swipe-viewport.is-dragging{
   transition:none;
@@ -367,7 +367,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .val strong{display:block;font-size:12.5px;font-weight:700}
 .val span{display:block;font-size:10.5px;font-weight:600}
 
-/* Download Button */
+/* Download Button & Sliding Pane Footer */
 .btn-export{
   width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
   background:var(--accent);color:#09090b;border:0;border-radius:11px;
@@ -377,12 +377,18 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .btn-export:hover:not(:disabled){background:var(--accent-hover)}
 .btn-export:active{transform:scale(.99)}
 .btn-export:disabled{opacity:.6;cursor:wait}
-footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
+.pane-footer{
+  text-align:center;
+  font-size:10.5px;
+  font-weight:600;
+  color:var(--muted);
+  padding:2px 0 4px;
+}
 
 @media (min-width:820px){
   body{padding:20px 24px}
   .app{max-width:980px;grid-template-columns:340px minmax(0,1fr);column-gap:16px;row-gap:10px}
-  header,footer{grid-column:1/-1}
+  header{grid-column:1/-1}
   .brand-logo{height:38px}
   .hero-grid{grid-template-columns:1fr;gap:12px}
   .gauge{width:144px;height:144px}
@@ -497,7 +503,7 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
     </section>
   </div>
 
-  <!-- Swipeable Column: Harian/Mingguan/Bulanan + Grafik Paparan + Catatan Paparan + Unduh Data -->
+  <!-- Swipeable Column: Harian/Mingguan/Bulanan + Grafik Paparan + Catatan Paparan + Unduh Data + Footer Standar -->
   <div class="col swipe-col" id="swipeRegion">
     <nav class="tabs" id="periodTabs" role="tablist">
       <div class="tab-glider" id="tabGlider" aria-hidden="true"></div>
@@ -530,6 +536,8 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             <span class="btn-export-text">Unduh Data</span>
           </button>
+
+          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
 
         <!-- Pane 1: Mingguan -->
@@ -554,6 +562,8 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             <span class="btn-export-text">Unduh Data</span>
           </button>
+
+          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
 
         <!-- Pane 2: Bulanan -->
@@ -578,12 +588,12 @@ footer{text-align:center;font-size:10.5px;font-weight:600;color:var(--muted)}
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
             <span class="btn-export-text">Unduh Data</span>
           </button>
+
+          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
       </div>
     </div>
   </div>
-
-  <footer>GRIPTERA · Standar ISO 5349-1 & Permenaker No. 5/2018</footer>
 </main>
 
 <script>
@@ -1605,6 +1615,7 @@ function selectTabByIndex(idx) {
   const viewport = $('swipeViewport');
   const track = $('swipeTrack');
   const tabsEl = $('periodTabs');
+  const panes = PANE_IDS.map(id => $(id));
   if (!region || !viewport || !track || !tabsEl) return;
 
   let isPointerDown = false;
@@ -1612,7 +1623,6 @@ function selectTabByIndex(idx) {
   let startX = 0;
   let startY = 0;
   let startTime = 0;
-  let currentProgress = 0;
 
   const onStart = (x, y) => {
     isPointerDown = true;
@@ -1620,7 +1630,6 @@ function selectTabByIndex(idx) {
     startX = x;
     startY = y;
     startTime = performance.now();
-    currentProgress = currentTabIdx;
   };
 
   const onMove = (x, y, preventFn) => {
@@ -1635,8 +1644,6 @@ function selectTabByIndex(idx) {
         tabsEl.classList.add('is-dragging');
         track.classList.add('is-dragging');
         viewport.classList.add('is-dragging');
-        // Bebaskan tinggi viewport sementara saat menggeser antar-halaman
-        viewport.style.height = 'auto';
       } else {
         axisLocked = 'y';
         return;
@@ -1651,9 +1658,19 @@ function selectTabByIndex(idx) {
       if (rawProgress < 0) rawProgress = rawProgress * 0.28;
       if (rawProgress > 2) rawProgress = 2 + (rawProgress - 2) * 0.28;
 
-      currentProgress = rawProgress;
-      tabsEl.style.setProperty('--tab-progress', clamp(rawProgress, 0, 2));
+      const clampedP = clamp(rawProgress, 0, 2);
+      tabsEl.style.setProperty('--tab-progress', clampedP);
       track.style.transform = `translate3d(${-rawProgress * (100 / 3)}%, 0, 0)`;
+
+      // Interpolasi tinggi viewport secara halus mengikuti posisi jari
+      const lo = Math.floor(clampedP);
+      const hi = Math.ceil(clampedP);
+      const frac = clampedP - lo;
+      const hLo = panes[lo] ? panes[lo].offsetHeight : 0;
+      const hHi = panes[hi] ? panes[hi].offsetHeight : hLo;
+      if (hLo > 0) {
+        viewport.style.height = `${(hLo + (hHi - hLo) * frac).toFixed(1)}px`;
+      }
     }
   };
 
@@ -1723,6 +1740,13 @@ function selectTabByIndex(idx) {
   });
 
   window.addEventListener('resize', () => updateViewportHeight(false));
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      if (!isPointerDown) updateViewportHeight(false);
+    });
+    panes.forEach(p => { if (p) ro.observe(p); });
+  }
 })();
 
 /* ─── Excel Export (Compact Charts, Clear X/Y Axes, Color-Coded Points) ─── */
