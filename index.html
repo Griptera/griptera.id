@@ -1619,7 +1619,7 @@ function selectTabByIndex(idx) {
   if (!region || !viewport || !track || !tabsEl) return;
 
   let isPointerDown = false;
-  let axisLocked = null; // 'x' | 'y' | null
+  let axisLocked = null;
   let startX = 0;
   let startY = 0;
   let startTime = 0;
@@ -1654,7 +1654,6 @@ function selectTabByIndex(idx) {
       if (preventFn) preventFn();
       const paneWidth = Math.max(1, viewport.offsetWidth);
       let rawProgress = currentTabIdx - dx / paneWidth;
-      // Efek rubber-band lembut di batas kiri (Harian) dan kanan (Bulanan)
       if (rawProgress < 0) rawProgress = rawProgress * 0.28;
       if (rawProgress > 2) rawProgress = 2 + (rawProgress - 2) * 0.28;
 
@@ -1662,7 +1661,6 @@ function selectTabByIndex(idx) {
       tabsEl.style.setProperty('--tab-progress', clampedP);
       track.style.transform = `translate3d(${-rawProgress * (100 / 3)}%, 0, 0)`;
 
-      // Interpolasi tinggi viewport secara halus mengikuti posisi jari
       const lo = Math.floor(clampedP);
       const hi = Math.ceil(clampedP);
       const frac = clampedP - lo;
@@ -1684,7 +1682,7 @@ function selectTabByIndex(idx) {
 
     const dx = x - startX;
     const dt = Math.max(1, performance.now() - startTime);
-    const velocity = dx / dt; // px/ms
+    const velocity = dx / dt;
     const paneWidth = Math.max(1, viewport.offsetWidth);
 
     let nextIdx = currentTabIdx;
@@ -1697,7 +1695,6 @@ function selectTabByIndex(idx) {
     syncSwipePosition(nextIdx, true);
   };
 
-  // Touch events (ponsel)
   region.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
     onStart(e.touches[0].clientX, e.touches[0].clientY);
@@ -1723,7 +1720,6 @@ function selectTabByIndex(idx) {
     }
   }, { passive: true });
 
-  // Mouse drag support (desktop)
   region.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
     onStart(e.clientX, e.clientY);
@@ -1749,7 +1745,7 @@ function selectTabByIndex(idx) {
   }
 })();
 
-/* ─── Excel Export (Compact Charts, Clear X/Y Axes, Color-Coded Points) ─── */
+/* ─── Excel Export (Compact Charts, Clear X/Y Axes, Color-Coded Markers) ─── */
 const NS = 'http://schemas.openxmlformats.org/';
 const REL = NS + 'officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -1757,41 +1753,54 @@ const SHEET = 'Laporan_Audit_K3';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const rels = list => `${HEAD}<Relationships xmlns="${NS}package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
 
-// Warna indikator Excel: Tinggi (>= 5.0) = Merah, Sedang (2.5 - 4.99) = Kuning, Rendah (< 2.5) = Hijau
-function excelPointHexColor(val) {
-  if (val >= 5.0) return 'DC2626'; // Merah (Tinggi)
-  if (val >= 2.5) return 'EAB308'; // Kuning (Sedang)
-  return '16A34A'; // Hijau (Rendah)
-}
-
-function lineChartXml(title, series, start, data, defaultColor, id) {
+function lineChartXml(title, series, start, data, id) {
   const end = start + data.length - 1;
-  const pts = key => data.map((d, i) => `<c:pt idx="${i}"><c:v>${esc(d[key])}</c:v></c:pt>`).join('');
+  const catPts = data.map((d, i) => `<c:pt idx="${i}"><c:v>${esc(d.label)}</c:v></c:pt>`).join('');
+  const valPts = data.map((d, i) => `<c:pt idx="${i}"><c:v>${Number(d.nilai).toFixed(2)}</c:v></c:pt>`).join('');
   const count = `<c:ptCount val="${data.length}"/>`;
+  const catXml = `<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${catPts}</c:strCache></c:strRef></c:cat>`;
 
-  const axisLineSpPr = `<c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:ln></c:spPr>`;
-  const gridLineSpPr = `<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E4E4E7"/></a:solidFill></a:ln></c:spPr>`;
-
-  const axCat = `<c:catAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axisLineSpPr}<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"><a:solidFill><a:srgbClr val="27272A"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:crossAx val="${id + 1}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>`;
-
-  const axVal = `<c:valAx><c:axId val="${id + 1}"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines>${gridLineSpPr}</c:majorGridlines><c:numFmt formatCode="0.00" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axisLineSpPr}<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"><a:solidFill><a:srgbClr val="27272A"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:crossAx val="${id}"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`;
-
-  const dLbls = `<c:dLbls><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="id-ID"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
-
-  // Pewarnaan titik & segmen per-nilai: Tinggi = Merah, Sedang = Kuning, Rendah = Hijau
-  const dPts = data.map((d, i) => {
-    const col = excelPointHexColor(d.nilai);
-    return `<c:dPt><c:idx val="${i}"/><c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker><c:spPr><a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:round/></a:ln></c:spPr></c:dPt>`;
+  // Seri warna indikator per ambang getaran: Tinggi (>= 5.0) Merah, Sedang (2.5-4.99) Kuning, Rendah (< 2.5) Hijau
+  const tierSeries = [
+    { name: 'Rendah (< 2.5)', hex: '16A34A', match: v => v < 2.5 },
+    { name: 'Sedang (2.5-4.99)', hex: 'EAB308', match: v => v >= 2.5 && v < 5.0 },
+    { name: 'Tinggi (>= 5.0)', hex: 'DC2626', match: v => v >= 5.0 }
+  ].map((tier, sIdx) => {
+    const matchedPts = data
+      .map((d, i) => tier.match(d.nilai) ? `<c:pt idx="${i}"><c:v>${Number(d.nilai).toFixed(2)}</c:v></c:pt>` : '')
+      .join('');
+    return `<c:ser>
+      <c:idx val="${sIdx + 1}"/>
+      <c:order val="${sIdx + 1}"/>
+      <c:tx><c:v>${esc(tier.name)}</c:v></c:tx>
+      <c:spPr><a:ln><a:noFill/></a:ln></c:spPr>
+      <c:marker>
+        <c:symbol val="circle"/>
+        <c:size val="8"/>
+        <c:spPr>
+          <a:solidFill><a:srgbClr val="${tier.hex}"/></a:solidFill>
+          <a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln>
+        </c:spPr>
+      </c:marker>
+      ${catXml}
+      <c:val><c:numLit><c:formatCode>0.00</c:formatCode>${count}${matchedPts}</c:numLit></c:val>
+      <c:smooth val="0"/>
+    </c:ser>`;
   }).join('');
 
-  const defaultMarker = `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="${defaultColor}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker>`;
+  const axLine = `<c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:ln></c:spPr>`;
+  const gridLine = `<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D4D4D8"/></a:solidFill></a:ln></c:spPr>`;
+
+  const axCat = `<c:catAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axLine}<c:crossAx val="${id + 1}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>`;
+  const axVal = `<c:valAx><c:axId val="${id + 1}"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines>${gridLine}</c:majorGridlines><c:numFmt formatCode="0.00" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axLine}<c:crossAx val="${id}"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`;
+
+  const dLbls = `<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
 
   return `${HEAD}<c:chartSpace xmlns:c="${NS}drawingml/2006/chart" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">
 <c:date1904 val="0"/>
 <c:lang val="id-ID"/>
-<c:roundedCorners val="0"/>
 <c:chart>
-<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="id-ID" sz="1000" b="1"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="id-ID" sz="1100" b="1"><a:solidFill><a:srgbClr val="18181B"/></a:solidFill></a:rPr><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
 <c:autoTitleDeleted val="0"/>
 <c:plotArea>
 <c:layout/>
@@ -1799,18 +1808,17 @@ function lineChartXml(title, series, start, data, defaultColor, id) {
 <c:grouping val="standard"/>
 <c:varyColors val="0"/>
 <c:ser>
-<c:idx val="0"/>
-<c:order val="0"/>
-<c:tx><c:v>${esc(series)}</c:v></c:tx>
-<c:spPr><a:ln w="25400" cap="rnd"><a:solidFill><a:srgbClr val="${defaultColor}"/></a:solidFill><a:round/></a:ln></c:spPr>
-${defaultMarker}
-${dPts}
-${dLbls}
-<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${pts('label')}</c:strCache></c:cat>
-<c:val><c:numRef><c:f>${SHEET}!$E$${start}:$E$${end}</c:f><c:numCache><c:formatCode>0.00</c:formatCode>${count}${pts('nilai')}</c:numCache></c:numRef></c:val>
-<c:smooth val="0"/>
+  <c:idx val="0"/>
+  <c:order val="0"/>
+  <c:tx><c:v>${esc(series)}</c:v></c:tx>
+  <c:spPr><a:ln w="22225"><a:solidFill><a:srgbClr val="52525B"/></a:solidFill></a:ln></c:spPr>
+  <c:marker><c:symbol val="none"/></c:marker>
+  ${dLbls}
+  ${catXml}
+  <c:val><c:numRef><c:f>${SHEET}!$E$${start}:$E$${end}</c:f><c:numCache><c:formatCode>0.00</c:formatCode>${count}${valPts}</c:numCache></c:numRef></c:val>
+  <c:smooth val="0"/>
 </c:ser>
-${dLbls}
+${tierSeries}
 <c:marker val="1"/>
 <c:smooth val="0"/>
 <c:axId val="${id}"/>
@@ -1952,14 +1960,14 @@ async function exportExcelWithCharts() {
     addRow([], { ht: 14 });
 
     const tables = [
-      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s2)', excelPointHexColor(dailySummary.avgAhv)],
-      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s2)', excelPointHexColor(weeklySummary.avgA8)],
-      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata Paparan A(8) (m/s2)', excelPointHexColor(monthlySummary.avgA8)]
+      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s2)'],
+      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s2)'],
+      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata A(8) (m/s2)']
     ];
 
-    // Sediakan baris eksplisit berjarak 18pt untuk area 3 grafik compact (Kolom A-C)
+    // Sediakan baris eksplisit berjarak 18pt untuk area 3 grafik compact (Kolom A-D)
     const chartStartRow1Based = r;
-    const chartRowSpan = 11;
+    const chartRowSpan = 14;
     const chartGapRows = 1;
     const totalChartRows = tables.length * (chartRowSpan + chartGapRows) + 2;
     for (let k = 0; k < totalChartRows; k++) {
@@ -2022,8 +2030,8 @@ async function exportExcelWithCharts() {
     zip.file('xl/worksheets/sheet1.xml', `${HEAD}<worksheet xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${REL}"><cols>${colsXml}</cols><sheetData>${rows}</sheetData>${mergeXml}<drawing r:id="rId1"/></worksheet>`);
     zip.file('xl/worksheets/_rels/sheet1.xml.rels', rels([['drawing', '../drawings/drawing1.xml']]));
 
-    // Ukuran grafik compact (hanya membentang di Kolom A-C)
-    const compactChars = colWidths[0] + colWidths[1] + colWidths[2];
+    // Ukuran grafik compact (membentang di Kolom A-D)
+    const compactChars = colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3];
     const chartCxEmu = Math.round(compactChars * 66675);
     const chartCyEmu = chartRowSpan * 18 * 12700;
 
@@ -2031,11 +2039,11 @@ async function exportExcelWithCharts() {
     const anchors = tables.map((t, i) => {
       const fromRow0 = (chartStartRow1Based - 1) + i * (chartRowSpan + chartGapRows);
       const toRow0 = fromRow0 + chartRowSpan;
-      return `<xdr:twoCellAnchor editAs="oneCell">${point('from', 0, fromRow0)}${point('to', 3, toRow0)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="${esc(t[2])}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="${chartCxEmu}" cy="${chartCyEmu}"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS}drawingml/2006/chart"><c:chart xmlns:c="${NS}drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData fLocksWithSheet="1" fPrintsWithSheet="1"/></xdr:twoCellAnchor>`;
+      return `<xdr:twoCellAnchor editAs="oneCell">${point('from', 0, fromRow0)}${point('to', 4, toRow0)}<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="${esc(t[2])}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="${chartCxEmu}" cy="${chartCyEmu}"/></xdr:xfrm><a:graphic><a:graphicData uri="${NS}drawingml/2006/chart"><c:chart xmlns:c="${NS}drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData fLocksWithSheet="1" fPrintsWithSheet="1"/></xdr:twoCellAnchor>`;
     }).join('');
     zip.file('xl/drawings/drawing1.xml', `${HEAD}<xdr:wsDr xmlns:xdr="${NS}drawingml/2006/spreadsheetDrawing" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">${anchors}</xdr:wsDr>`);
     zip.file('xl/drawings/_rels/drawing1.xml.rels', rels([1, 2, 3].map(n => ['chart', `../charts/chart${n}.xml`])));
-    tables.forEach(([start, data, title, series, color], i) => zip.file(`xl/charts/chart${i + 1}.xml`, lineChartXml(title, series, start, data, color, (i + 1) * 1000 + 1)));
+    tables.forEach(([start, data, title, series], i) => zip.file(`xl/charts/chart${i + 1}.xml`, lineChartXml(title, series, start, data, (i + 1) * 1000 + 1)));
 
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
