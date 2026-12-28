@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>GRIPTERA | Dosimeter HAVS & Audit K3</title>
+<title>GRIPTERA | Pemantau Awal HAVS &amp; Rekapitulasi Internal K3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -497,7 +497,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
         <div class="stats">
           <div class="stat-row"><span>Dosis harian</span><strong id="doseVal">0.0%</strong></div>
           <div class="stat-row"><span>Durasi aktif</span><strong id="totalDurVal">0 menit</strong></div>
-          <div class="stat-row"><span id="remLabel">Sisa kuota waktu</span><strong id="remVal">480 menit</strong></div>
+          <div class="stat-row"><span id="remLabel">Est. sisa waktu</span><strong id="remVal">480 menit</strong></div>
         </div>
       </div>
     </section>
@@ -537,7 +537,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
             <span class="btn-export-text">Unduh Data</span>
           </button>
 
-          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
+          <footer class="pane-footer">GRIPTERA · Acuan Indikatif ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
 
         <!-- Pane 1: Mingguan -->
@@ -563,7 +563,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
             <span class="btn-export-text">Unduh Data</span>
           </button>
 
-          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
+          <footer class="pane-footer">GRIPTERA · Acuan Indikatif ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
 
         <!-- Pane 2: Bulanan -->
@@ -589,7 +589,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
             <span class="btn-export-text">Unduh Data</span>
           </button>
 
-          <footer class="pane-footer">GRIPTERA · Standar ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
+          <footer class="pane-footer">GRIPTERA · Acuan Indikatif ISO 5349-1 &amp; Permenaker No. 5/2018</footer>
         </div>
       </div>
     </div>
@@ -597,11 +597,45 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 </main>
 
 <script>
+/*
+ * Arsitektur Prototipe GRIPTERA (Static GitHub Pages):
+ * - Seluruh pembacaan ADXL345, tapis Wh, kalkulasi A(8), ambang aktif berhisteresis,
+ *   penyekatan haptik, penyaring benturan, dan penyimpanan 30 hari diproses di ESP32-S3.
+ * - GitHub Pages hanya menyajikan berkas statis ini tanpa server/basis data.
+ * - Data dari kode QR diteruskan melalui URL hash fragment (#) sehingga hanya dibaca
+ *   di browser ponsel (tidak pernah dikirim ke server GitHub) dan disimpan di localStorage.
+ * - Parameter query (?) tetap didukung sebagai cadangan kompatibilitas lama.
+ *
+ * Contoh format URL hash ringkas untuk layar TFT 1,69 inci:
+ * 1) Harian rinci : #t=20261228&a=5.20&m=150&s=9.84:110:0,18.21:1:0,5.98:26:0:H
+ * 2) Harian hemat : #t=20261228&a=5.20&m=150
+ * 3) Batch (Mgg/Bln): #h=20261222:1.25:40,20261223:2.80:75,20261228:5.20:150:L
+ * Penanda opsional (flag): S=Saturasi ±16g | H=Jeda haptik | L=Lonjakan >50 m/s² | X=Impak dikecualikan
+ * Reset penyimpanan demo: #clear=1
+ */
 const $ = id => document.getElementById(id);
-const q = new URLSearchParams(location.search);
-const num = k => Math.max(0, parseFloat(q.get(k)) || 0);
-
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 const STORAGE_KEY = 'griptera_history_v2';
+
+const FLAG_LABELS = {
+  S: 'Saturasi ±16 g',
+  H: 'Jeda haptik',
+  L: 'Lonjakan >50 m/s²',
+  X: 'Impak dikecualikan'
+};
+
+function readUrlParams() {
+  const merged = new URLSearchParams(location.search);
+  const rawHash = location.hash ? location.hash.slice(1).replace(/^\?/, '') : '';
+  if (rawHash) {
+    const hashParams = new URLSearchParams(rawHash);
+    hashParams.forEach((v, k) => merged.set(k, v));
+  }
+  return merged;
+}
+
+let q = readUrlParams();
+const numFrom = (params, k) => Math.max(0, parseFloat(params.get(k)) || 0);
 
 /* ─── Lenis Smooth Scroll ──────────────────────────────────── */
 let lenis = null;
@@ -720,10 +754,77 @@ const today = startOfDay(now);
 const todayKey = toDateKey(today);
 const timeStr = hm(now);
 
+function normalizeDateKey(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  let y, m, d;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    [y, m, d] = s.split('-').map(Number);
+  } else if (/^\d{8}$/.test(s)) {
+    y = +s.slice(0, 4);
+    m = +s.slice(4, 6);
+    d = +s.slice(6, 8);
+  } else {
+    return null;
+  }
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+function normalizeSyncTime(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  let h, m;
+  const mColon = s.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (mColon) {
+    h = +mColon[1];
+    m = +mColon[2];
+  } else if (/^\d{4}$/.test(s)) {
+    h = +s.slice(0, 2);
+    m = +s.slice(2, 4);
+  } else {
+    return null;
+  }
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return `${pad(h)}:${pad(m)}`;
+}
+
+function parseFlagStr(raw) {
+  if (!raw) return [];
+  const out = [];
+  for (const ch of String(raw).toUpperCase()) {
+    if (FLAG_LABELS[ch] && !out.includes(ch)) out.push(ch);
+  }
+  return out;
+}
+
+function formatFlagsMeta(flags) {
+  if (!flags || !flags.length) return '';
+  return ' · ' + flags.map(f => FLAG_LABELS[f]).filter(Boolean).join(' · ');
+}
+
+function calcRemMinutes(a8Val, sessList, minsTotal) {
+  if (a8Val >= 5.0) return 0;
+  if (a8Val <= 0) return 480;
+  const activeSess = (sessList || []).filter(s => !s.excluded);
+  const usedDoseSqH = activeSess.length
+    ? activeSess.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0)
+    : (a8Val ** 2) * 8;
+  const remainingSqH = Math.max(0, 200 - usedDoseSqH); // 5.0^2 * 8 = 200
+  const lastActive = [...activeSess].reverse().find(s => s.ahv > 0);
+  const refAhv = lastActive
+    ? lastActive.ahv
+    : (minsTotal > 0 ? a8Val * Math.sqrt(480 / minsTotal) : 0);
+  if (refAhv <= 0) return 480;
+  return Math.max(0, Math.round((remainingSqH / (refAhv ** 2)) * 60));
+}
+
 function loadHistoryStore() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch (e) {
     return {};
   }
@@ -735,34 +836,68 @@ function saveHistoryStore(store) {
   } catch (e) {}
 }
 
-function parseActiveSessions(raw) {
+function getAnchorMs(anchorDateKey, syncClock) {
+  const sc = normalizeSyncTime(syncClock);
+  if (sc && anchorDateKey) {
+    const base = parseDateKey(anchorDateKey);
+    const [hh, mm] = sc.split(':').map(Number);
+    base.setHours(hh, mm, 0, 0);
+    return base.getTime();
+  }
+  return new Date().getTime();
+}
+
+/*
+ * Tidak lagi membuang sesi dengan ambang kaku 0.3 m/s² di sisi web karena derau dasar
+ * ADXL345 pada 3200 Hz (~0.33 m/s²) dan aktivitas non-alat (0.4-1.5 m/s²) sudah disaring
+ * oleh tapis Wh + ambang aktif empiris berhisteresis di firmware ESP32-S3.
+ */
+function parseActiveSessions(raw, anchorDateKey, syncClock) {
   if (!raw || !raw.trim()) return [];
   const items = raw.split(',').map(part => {
-    const firstColon = part.indexOf(':');
+    const trimmed = part.trim();
+    const firstColon = trimmed.indexOf(':');
     if (firstColon === -1) return null;
-    const ahv = Math.max(0, parseFloat(part.slice(0, firstColon)) || 0);
-    const rest = part.slice(firstColon + 1).trim();
-    if (ahv <= 0.3 || !rest) return null;
+    const ahv = Math.max(0, parseFloat(trimmed.slice(0, firstColon)) || 0);
+    const rest = trimmed.slice(firstColon + 1).trim();
+    if (ahv <= 0 || !rest) return null;
 
-    const rangeMatch = rest.match(/^(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})$/);
+    const rangeMatch = rest.match(/^(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})(?::([A-Za-z]+))?$/);
     if (rangeMatch) {
       const sh = +rangeMatch[1], sm = +rangeMatch[2], eh = +rangeMatch[3], em = +rangeMatch[4];
       let mins = (eh * 60 + em) - (sh * 60 + sm);
       if (mins <= 0) mins += 1440;
       const startStr = `${pad(sh)}:${pad(sm)}`;
       const endStr = `${pad(eh)}:${pad(em)}`;
-      return { ahv, mins, gap: 0, start: startStr, end: endStr, range: `${startStr} - ${endStr} WIB`, explicit: true };
+      const flags = parseFlagStr(rangeMatch[5] || '');
+      if (ahv > 50 && !flags.includes('X') && !flags.includes('L')) flags.push('L');
+      return {
+        ahv, mins, gap: 0, start: startStr, end: endStr,
+        range: `${startStr} - ${endStr} WIB`, explicit: true,
+        flags, excluded: flags.includes('X')
+      };
     }
 
     const parts = rest.split(':');
     const mins = Math.max(0, parseInt(parts[0], 10) || 0);
-    const gap = Math.max(0, parseInt(parts[1], 10) || 0);
     if (mins <= 0) return null;
-    return { ahv, mins, gap, explicit: false };
+    let gap = 0;
+    let flagRaw = '';
+    if (parts[1] !== undefined) {
+      if (/^[A-Za-z]+$/.test(parts[1])) {
+        flagRaw = parts[1];
+      } else {
+        gap = Math.max(0, parseInt(parts[1], 10) || 0);
+        if (parts[2] !== undefined && /^[A-Za-z]+$/.test(parts[2])) flagRaw = parts[2];
+      }
+    }
+    const flags = parseFlagStr(flagRaw);
+    if (ahv > 50 && !flags.includes('X') && !flags.includes('L')) flags.push('L');
+    return { ahv, mins, gap, explicit: false, flags, excluded: flags.includes('X') };
   }).filter(Boolean);
 
   const totalSpanMins = items.reduce((acc, it) => acc + it.mins + it.gap, 0);
-  let cursor = now.getTime() - totalSpanMins * 60000;
+  let cursor = getAnchorMs(anchorDateKey, syncClock) - totalSpanMins * 60000;
 
   return items.map((it, idx) => {
     let start = it.start, end = it.end, range = it.range;
@@ -778,46 +913,106 @@ function parseActiveSessions(raw) {
   });
 }
 
-// Mulai dengan data awal 0 semua bila tidak ada parameter data yang dikirim
-const hasIncomingParams = q.has('s') || q.has('d') || q.has('p') || q.has('r');
-const historyStore = hasIncomingParams ? loadHistoryStore() : {};
-
-let initialSessions = parseActiveSessions(q.get('s') || '');
-const rawD = num('d');
-if (!initialSessions.length && rawD > 0) {
-  const estAhv = +(rawD * 4).toFixed(2);
-  const sDate = new Date(now.getTime() - 30 * 60000);
-  initialSessions = [{
-    idx: 1, ahv: estAhv, mins: 30, gap: 0,
-    start: hm(sDate), end: timeStr, range: `${hm(sDate)} - ${timeStr} WIB`
-  }];
+function parseHistoryBatch(raw) {
+  if (!raw || !raw.trim()) return [];
+  return raw.split(',').map(part => {
+    const tokens = part.trim().split(':');
+    if (tokens.length < 2) return null;
+    const dateKey = normalizeDateKey(tokens[0]);
+    if (!dateKey) return null;
+    const a8 = Math.max(0, parseFloat(tokens[1]) || 0);
+    const mins = tokens[2] !== undefined && /^\d+$/.test(tokens[2]) ? Math.max(0, parseInt(tokens[2], 10) || 0) : 0;
+    const flagToken = tokens[3] || (tokens[2] && /^[A-Za-z]+$/.test(tokens[2]) ? tokens[2] : '');
+    const flags = parseFlagStr(flagToken);
+    return { dateKey, a8, mins, flags };
+  }).filter(Boolean);
 }
 
-const targetParamDate = q.get('date') && /^\d{4}-\d{2}-\d{2}$/.test(q.get('date')) ? q.get('date') : todayKey;
+let historyStore = loadHistoryStore();
 
-if (hasIncomingParams) {
-  const calcA8 = initialSessions.length
-    ? Math.sqrt(initialSessions.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0) / 8)
-    : 0;
-  const a8 = q.has('d') ? rawD : +calcA8.toFixed(2);
-  const dose = q.has('p') ? num('p') : (a8 ** 2 / 25) * 100;
-  const rem = q.has('r') ? Math.max(0, parseInt(q.get('r'), 10) || 0) : 480;
-  const mins = initialSessions.reduce((a, s) => a + s.mins, 0);
-  if (a8 > 0 || initialSessions.length > 0) {
-    historyStore[targetParamDate] = {
-      sessions: initialSessions,
-      a8,
-      dose,
-      rem,
-      totalMins: mins,
-      syncedAt: timeStr
-    };
-    saveHistoryStore(historyStore);
+function ingestIncomingPayload(params) {
+  if (params.get('clear') === '1' || params.get('reset') === '1') {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    historyStore = {};
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', location.pathname);
+    }
+    return todayKey;
   }
+
+  historyStore = loadHistoryStore();
+  let mutated = false;
+  const syncClockParam = normalizeSyncTime(params.get('sync'));
+  const syncDisplay = syncClockParam || timeStr;
+
+  // 1) Batch riwayat harian ringkas untuk QR Mingguan / Bulanan (#h=YYYYMMDD:a8:mins[:flags],...)
+  const batchEntries = parseHistoryBatch(params.get('h') || '');
+  let latestBatchKey = null;
+  if (batchEntries.length) {
+    batchEntries.forEach(item => {
+      const existing = historyStore[item.dateKey];
+      const keepSessions = existing && existing.sessions && existing.sessions.length > 0 && Math.abs((existing.a8 || 0) - item.a8) < 0.05;
+      if (item.a8 > 0 || item.mins > 0) {
+        const dose = +(Math.round((item.a8 ** 2 / 25) * 1000) / 10).toFixed(1);
+        const rem = calcRemMinutes(item.a8, keepSessions ? existing.sessions : [], item.mins);
+        historyStore[item.dateKey] = {
+          sessions: keepSessions ? existing.sessions : [],
+          a8: +item.a8.toFixed(2),
+          dose,
+          rem,
+          totalMins: item.mins || (keepSessions ? existing.totalMins : 0),
+          flags: item.flags.length ? item.flags : (keepSessions && existing.flags ? existing.flags : []),
+          syncedAt: syncDisplay
+        };
+        mutated = true;
+      }
+      if (!latestBatchKey || item.dateKey > latestBatchKey) latestBatchKey = item.dateKey;
+    });
+  }
+
+  // 2) Data harian (alias pendek #t/#a/#m untuk menghemat panjang QR di layar 1,69 inci)
+  const hasSingleDay = params.has('s') || params.has('d') || params.has('a') || params.has('p') || params.has('r') || params.has('m');
+  const paramDateRaw = params.get('t') || params.get('date');
+  const targetParamDate = normalizeDateKey(paramDateRaw) || (latestBatchKey && !hasSingleDay ? latestBatchKey : todayKey);
+
+  if (hasSingleDay) {
+    const incomingSessions = parseActiveSessions(params.get('s') || '', targetParamDate, syncClockParam);
+    const activeSess = incomingSessions.filter(s => !s.excluded);
+    const sessMinsSum = activeSess.reduce((acc, s) => acc + s.mins, 0);
+    const totalDoseSqH = activeSess.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0);
+    const calcA8Exact = activeSess.length ? Math.sqrt(totalDoseSqH / 8) : 0;
+
+    const hasExplicitA8 = params.has('d') || params.has('a');
+    const rawD = params.has('d') ? numFrom(params, 'd') : numFrom(params, 'a');
+    const a8 = hasExplicitA8 ? +rawD.toFixed(2) : +calcA8Exact.toFixed(2);
+    const a8ForDose = hasExplicitA8 ? rawD : calcA8Exact;
+    const dose = params.has('p') ? numFrom(params, 'p') : +(Math.round((a8ForDose ** 2 / 25) * 1000) / 10).toFixed(1);
+    const totalMinsIn = params.has('m') ? Math.max(0, parseInt(params.get('m'), 10) || 0) : sessMinsSum;
+    const rem = params.has('r')
+      ? Math.max(0, parseInt(params.get('r'), 10) || 0)
+      : calcRemMinutes(a8ForDose, incomingSessions, totalMinsIn);
+    const dailyFlags = parseFlagStr(params.get('f') || '');
+
+    if (a8 > 0 || incomingSessions.length > 0 || totalMinsIn > 0) {
+      historyStore[targetParamDate] = {
+        sessions: incomingSessions,
+        a8,
+        dose,
+        rem,
+        totalMins: totalMinsIn,
+        flags: dailyFlags,
+        syncedAt: syncDisplay
+      };
+      mutated = true;
+    }
+  }
+
+  if (mutated) saveHistoryStore(historyStore);
+  return targetParamDate;
 }
 
 // Calendar & Chart State
-let selectedDateKey = targetParamDate;
+let selectedDateKey = ingestIncomingPayload(q);
 let displayedMonth = new Date(parseDateKey(selectedDateKey).getFullYear(), parseDateKey(selectedDateKey).getMonth(), 1);
 let calNavView = 'days';
 let calDirection = 0;
@@ -831,21 +1026,29 @@ let liveA8 = 0;
 let liveDose = 0;
 let liveRem = 480;
 let totalMins = 0;
+let dailyFlags = [];
 let activeDateStr = formatIndoDate(today);
-let dailySummary = { avgAhv: 0, avgMins: 0, activeSessions: 0 };
+let dailySummary = { eqAhv: 0, avgMins: 0, activeSessions: 0 };
 let weekDaysData = [];
 let weeklySummary = { avgA8: 0, avgMins: 0, activeDays: 0, periodRange: '' };
 let monthWeeksData = [];
 let monthlySummary = { avgA8: 0, avgMins: 0, activeWeeks: 0, periodRange: '' };
 
-// Warna & Klasifikasi Intensitas: Tinggi (>= 5.0), Sedang (2.5 - 4.99), Rendah (< 2.5), Standby (0)
+// Warna indikator: Merah (>= 5.0), Kuning (2.5 - 4.99), Hijau (< 2.5), Standby (0)
 const levelColor = v => v >= 5.0 ? 'var(--danger)' : v >= 2.5 ? 'var(--warn)' : 'var(--safe)';
 const ink = v => v > 0 ? levelColor(v) : 'var(--muted)';
 
-function statusLabel(val) {
+function statusLabelAhv(val) {
   if (val >= 5.0) return 'Intensitas Tinggi';
   if (val >= 2.5) return 'Intensitas Sedang';
   if (val > 0) return 'Intensitas Rendah';
+  return 'Standby';
+}
+
+function statusLabelA8(val) {
+  if (val >= 5.0) return 'Zona Merah';
+  if (val >= 2.5) return 'Zona Kuning';
+  if (val > 0) return 'Zona Hijau';
   return 'Standby';
 }
 
@@ -857,12 +1060,13 @@ function getMondayOfWeek(d) {
   return startOfDay(mon);
 }
 
+function recordHasActiveData(rec) {
+  return Boolean(rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.some(s => !s.excluded))));
+}
+
 function getFirstDeviceUsageDate() {
   const activeKeys = Object.keys(historyStore)
-    .filter(k => {
-      const rec = historyStore[k];
-      return rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0));
-    })
+    .filter(k => recordHasActiveData(historyStore[k]))
     .sort();
   return activeKeys.length > 0 ? parseDateKey(activeKeys[0]) : null;
 }
@@ -878,7 +1082,7 @@ function buildPeriodArrays(baseKey) {
     d.setDate(mondayDate.getDate() + i);
     const key = toDateKey(d);
     const rec = historyStore[key];
-    const hasData = Boolean(rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0)));
+    const hasData = recordHasActiveData(rec);
     const a8Val = hasData ? +(rec.a8 || 0) : 0;
     const minsVal = hasData ? +(rec.totalMins || 0) : 0;
     wDays.push({
@@ -888,6 +1092,7 @@ function buildPeriodArrays(baseKey) {
       dateLabel: formatIndoDate(d),
       a8: a8Val,
       mins: minsVal,
+      flags: hasData && rec.flags ? rec.flags : [],
       hasData
     });
   }
@@ -954,7 +1159,7 @@ function buildPeriodArrays(baseKey) {
       const d = new Date(wStart);
       d.setDate(wStart.getDate() + dIdx);
       const rec = historyStore[toDateKey(d)];
-      if (rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0))) {
+      if (recordHasActiveData(rec)) {
         sumA8 += +(rec.a8 || 0);
         sumMins += +(rec.totalMins || 0);
         activeCount++;
@@ -1010,25 +1215,34 @@ function loadDateData(dateKey) {
 
   if (rec) {
     sessions = rec.sessions || [];
+    const activeSess = sessions.filter(s => !s.excluded);
     liveA8 = rec.a8 || 0;
     liveDose = rec.dose || 0;
-    liveRem = rec.rem !== undefined ? rec.rem : 480;
-    totalMins = rec.totalMins || sessions.reduce((a, s) => a + s.mins, 0);
+    liveRem = rec.rem !== undefined ? rec.rem : calcRemMinutes(liveA8, sessions, rec.totalMins || 0);
+    totalMins = rec.totalMins !== undefined ? rec.totalMins : activeSess.reduce((a, s) => a + s.mins, 0);
+    dailyFlags = rec.flags || [];
   } else {
     sessions = [];
     liveA8 = 0;
     liveDose = 0;
     liveRem = 480;
     totalMins = 0;
+    dailyFlags = [];
   }
 
-  dailySummary = sessions.length > 0
-    ? {
-        avgAhv: +(sessions.reduce((acc, s) => acc + s.ahv, 0) / sessions.length).toFixed(2),
-        avgMins: Math.round(totalMins / sessions.length),
-        activeSessions: sessions.length
-      }
-    : { avgAhv: 0, avgMins: 0, activeSessions: 0 };
+  // Rata-rata harian memakai percepatan ekuivalen RMS berbobot durasi (ISO 5349-1)
+  const activeSess = sessions.filter(s => !s.excluded);
+  const activeSessMins = activeSess.reduce((acc, s) => acc + s.mins, 0);
+  const activeDoseSqH = activeSess.reduce((acc, s) => acc + (s.ahv ** 2) * (s.mins / 60), 0);
+  const eqAhv = activeSessMins > 0
+    ? +Math.sqrt(activeDoseSqH / (activeSessMins / 60)).toFixed(2)
+    : (totalMins > 0 && liveA8 > 0 ? +(liveA8 * Math.sqrt(480 / totalMins)).toFixed(2) : 0);
+
+  dailySummary = {
+    eqAhv,
+    avgMins: activeSess.length > 0 ? Math.round(activeSessMins / activeSess.length) : totalMins,
+    activeSessions: activeSess.length
+  };
 
   $('calLabel').textContent = activeDateStr;
 
@@ -1069,13 +1283,13 @@ function initHero() {
   const excessA8 = +(liveA8 - 5.0).toFixed(2);
   const excessDose = +(liveDose - 100.0).toFixed(1);
 
-  if (excessA8 > 0) {
+  if (liveA8 > 5.0 && (excessA8 > 0 || excessDose > 0)) {
     $('remLabel').textContent = 'Kelebihan NAB';
-    $('remVal').textContent = `+${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}%)`;
+    $('remVal').textContent = `+${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}% kuota)`;
     $('remVal').style.color = 'var(--danger)';
   } else {
-    $('remLabel').textContent = 'Sisa kuota waktu';
-    $('remVal').textContent = liveA8 >= 5.0 ? '0 menit (stop)' : `${liveRem} menit`;
+    $('remLabel').textContent = 'Est. sisa waktu';
+    $('remVal').textContent = liveA8 >= 5.0 ? '0 menit (jeda)' : `${liveRem} menit`;
     $('remVal').style.color = 'var(--text)';
   }
 }
@@ -1144,7 +1358,7 @@ function renderCalendar() {
       const isSel = key === selectedDateKey;
       const isFuture = key > todayKey;
       const rec = historyStore[key];
-      const hasEvent = Boolean(rec && (rec.a8 > 0 || (rec.sessions && rec.sessions.length > 0)));
+      const hasEvent = recordHasActiveData(rec);
       const tabIdx = isSameDay(date, focusTarget) ? 0 : -1;
 
       const cls = [
@@ -1469,7 +1683,7 @@ function buildLineChartSvg(points, digits, mode = 'harian') {
   const xLabelSize = mode === 'mingguan' ? '8' : '8.8';
   const xTicksAndTexts = coords.map(c => `
     <line x1="${c.x}" y1="${base}" x2="${c.x}" y2="${base + 3.5}" stroke="var(--tick)" stroke-width="1"/>
-    <text x="${c.x}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="${xLabelSize}" font-weight="600" font-family="${fontStack}">${c.label}</text>
+    <text x="${c.x}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="${xLabelSize}" font-weight="600" font-family="${fontStack}">${esc(c.label)}</text>
   `).join('');
 
   const strokeGradId = `vibStrokeGrad-${mode}`;
@@ -1505,33 +1719,55 @@ function buildLineChartSvg(points, digits, mode = 'harian') {
   `;
 }
 
-const logRow = (title, note, val, tag) => {
-  const c = ink(val);
-  return `<div class="row"><div><div class="row-title">${title}</div><div class="meta">${note}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${tag}</span></div></div>`;
+const logRow = (title, note, val, tag, forceMuted = false) => {
+  const c = forceMuted ? 'var(--muted)' : ink(val);
+  return `<div class="row"><div><div class="row-title">${esc(title)}</div><div class="meta">${esc(note)}</div></div><div class="val"><strong style="color:${c}">${val.toFixed(2)} m/s²</strong><span style="color:${c}">${esc(tag)}</span></div></div>`;
 };
 
 function renderAllPeriodPanes() {
-  // 1. Harian
+  // 1. Harian (menampilkan nilai sesi ahv; tanpa mengarang sesi 30 menit jika QR hanya berisi ringkasan)
   const endLabel = selectedDateKey === todayKey ? timeStr : 'Selesai';
-  const dailyPts = sessions.length
-    ? sessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
-    : [{ label: 'Awal', endLabel, val: 0 }];
-  $('chartBars-harian').innerHTML = buildLineChartSvg(dailyPts, 2, 'harian');
-  $('logList-harian').innerHTML = sessions.length
-    ? sessions.map(s => logRow(
-        s.range,
-        `Sesi ${s.idx} · Durasi ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}`,
-        s.ahv,
-        statusLabel(s.ahv)
-      )).join('')
-    : logRow(
-        selectedDateKey === todayKey ? 'Belum ada paparan' : `Tidak ada paparan (${activeDateStr})`,
-        'Tidak ada aktivitas getaran',
-        0,
-        'Standby'
-      );
+  const activeDailySessions = sessions.filter(s => !s.excluded);
+  const dailyPts = activeDailySessions.length
+    ? activeDailySessions.map(s => ({ label: s.start, endLabel: s.end, val: s.ahv }))
+    : (liveA8 > 0
+        ? [{ label: 'Awal', endLabel, val: dailySummary.eqAhv > 0 ? dailySummary.eqAhv : liveA8 }]
+        : [{ label: 'Awal', endLabel, val: 0 }]);
 
-  // 2. Mingguan
+  $('chartBars-harian').innerHTML = buildLineChartSvg(dailyPts, 2, 'harian');
+
+  if (sessions.length) {
+    $('logList-harian').innerHTML = sessions.map(s => logRow(
+      s.range,
+      `Sesi ${s.idx} · Durasi ${s.mins} menit${s.gap > 0 ? ` · Jeda ${s.gap} mnt` : ''}${formatFlagsMeta(s.flags)}`,
+      s.ahv,
+      s.excluded ? 'Dikecualikan' : statusLabelAhv(s.ahv),
+      s.excluded
+    )).join('');
+  } else if (liveA8 > 0) {
+    $('logList-harian').innerHTML = totalMins > 0
+      ? logRow(
+          'Ringkasan sesi aktif',
+          `Durasi ${totalMins} menit · Ekuivalen RMS (tanpa rincian sesi)${formatFlagsMeta(dailyFlags)}`,
+          dailySummary.eqAhv,
+          statusLabelAhv(dailySummary.eqAhv)
+        )
+      : logRow(
+          'Ringkasan A(8) harian',
+          `Data ringkas QR · Durasi belum disertakan${formatFlagsMeta(dailyFlags)}`,
+          liveA8,
+          statusLabelA8(liveA8)
+        );
+  } else {
+    $('logList-harian').innerHTML = logRow(
+      selectedDateKey === todayKey ? 'Belum ada paparan' : `Tidak ada paparan (${activeDateStr})`,
+      'Tidak ada aktivitas getaran',
+      0,
+      'Standby'
+    );
+  }
+
+  // 2. Mingguan (nilai A(8) harian -> klasifikasi Zona Hijau / Kuning / Merah)
   $('chartBars-mingguan').innerHTML = buildLineChartSvg(
     weekDaysData.map(d => ({ label: d.seqLabel, val: d.a8 })),
     2,
@@ -1539,12 +1775,12 @@ function renderAllPeriodPanes() {
   );
   $('logList-mingguan').innerHTML = weekDaysData.map(d => logRow(
     d.seqLabel,
-    d.hasData ? `${d.dateLabel} · Durasi ${d.mins} menit` : `${d.dateLabel} · Tidak ada paparan`,
+    d.hasData ? `${d.dateLabel} · Durasi ${d.mins} menit${formatFlagsMeta(d.flags)}` : `${d.dateLabel} · Tidak ada paparan`,
     d.a8,
-    statusLabel(d.a8)
+    statusLabelA8(d.a8)
   )).join('');
 
-  // 3. Bulanan
+  // 3. Bulanan (nilai A(8) rata-rata mingguan -> klasifikasi Zona Hijau / Kuning / Merah)
   $('chartBars-bulanan').innerHTML = buildLineChartSvg(
     monthWeeksData.map(w => ({ label: w.seqLabel, val: w.a8 })),
     2,
@@ -1554,7 +1790,7 @@ function renderAllPeriodPanes() {
     w.seqLabel,
     w.dateNote,
     w.a8,
-    statusLabel(w.a8)
+    statusLabelA8(w.a8)
   )).join('');
 
   updateViewportHeight(false);
@@ -1749,23 +1985,29 @@ function selectTabByIndex(idx) {
 const NS = 'http://schemas.openxmlformats.org/';
 const REL = NS + 'officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-const SHEET = 'Laporan_Audit_K3';
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+const SHEET = 'Rekap_Internal_K3';
 const rels = list => `${HEAD}<Relationships xmlns="${NS}package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
 
-function lineChartXml(title, series, start, data, id) {
+function lineChartXml(title, series, start, data, id, isA8 = false) {
   const end = start + data.length - 1;
   const catPts = data.map((d, i) => `<c:pt idx="${i}"><c:v>${esc(d.label)}</c:v></c:pt>`).join('');
   const valPts = data.map((d, i) => `<c:pt idx="${i}"><c:v>${Number(d.nilai).toFixed(2)}</c:v></c:pt>`).join('');
   const count = `<c:ptCount val="${data.length}"/>`;
   const catXml = `<c:cat><c:strRef><c:f>${SHEET}!$B$${start}:$B$${end}</c:f><c:strCache>${count}${catPts}</c:strCache></c:strRef></c:cat>`;
 
-  // Seri warna indikator per ambang getaran: Tinggi (>= 5.0) Merah, Sedang (2.5-4.99) Kuning, Rendah (< 2.5) Hijau
-  const tierSeries = [
-    { name: 'Rendah (< 2.5)', hex: '16A34A', match: v => v < 2.5 },
-    { name: 'Sedang (2.5-4.99)', hex: 'EAB308', match: v => v >= 2.5 && v < 5.0 },
-    { name: 'Tinggi (>= 5.0)', hex: 'DC2626', match: v => v >= 5.0 }
-  ].map((tier, sIdx) => {
+  const tiers = isA8
+    ? [
+        { name: 'Zona Hijau (< 2.5)', hex: '16A34A', match: v => v < 2.5 },
+        { name: 'Zona Kuning (2.5-4.99)', hex: 'EAB308', match: v => v >= 2.5 && v < 5.0 },
+        { name: 'Zona Merah (>= 5.0)', hex: 'DC2626', match: v => v >= 5.0 }
+      ]
+    : [
+        { name: 'Rendah (< 2.5)', hex: '16A34A', match: v => v < 2.5 },
+        { name: 'Sedang (2.5-4.99)', hex: 'EAB308', match: v => v >= 2.5 && v < 5.0 },
+        { name: 'Tinggi (>= 5.0)', hex: 'DC2626', match: v => v >= 5.0 }
+      ];
+
+  const tierSeries = tiers.map((tier, sIdx) => {
     const matchedPts = data
       .map((d, i) => tier.match(d.nilai) ? `<c:pt idx="${i}"><c:v>${Number(d.nilai).toFixed(2)}</c:v></c:pt>` : '')
       .join('');
@@ -1846,7 +2088,7 @@ async function exportExcelWithCharts() {
 
     let rows = '', r = 1;
     const merges = [];
-    const colMaxLens = [6, 26, 18, 20, 24];
+    const colMaxLens = [6, 26, 18, 22, 26];
 
     const trackWidth = (colIdx, val, styleId) => {
       const str = typeof val === 'number' ? val.toFixed(styleId === 5 || styleId === 9 ? 2 : 0) : String(val);
@@ -1904,55 +2146,66 @@ async function exportExcelWithCharts() {
     };
 
     const excessA8 = +(liveA8 - 5.0).toFixed(2);
-    const summaryStatusText = excessA8 > 0
-      ? `Lebih +${excessA8.toFixed(2)} m/s2 (${liveDose.toFixed(1)}%)`
-      : `${liveDose.toFixed(1)}% (Sisa ${liveRem} Mnt)`;
+    const excessDose = +(liveDose - 100.0).toFixed(1);
+    const summaryStatusText = (liveA8 > 5.0 && (excessA8 > 0 || excessDose > 0))
+      ? `Lebih +${excessA8.toFixed(2)} m/s² (+${excessDose.toFixed(1)}% kuota dosis; total ${liveDose.toFixed(1)}%)`
+      : `${liveDose.toFixed(1)}% kuota (Est. sisa ${liveRem} Mnt)`;
 
     const daily = sessions.length
-      ? sessions.map(s => ({ label: s.range, durasi: s.mins, status: statusLabel(s.ahv), nilai: +s.ahv.toFixed(2) }))
-      : [{ label: 'Belum Ada Paparan', durasi: 0, status: 'Standby', nilai: 0 }];
+      ? sessions.map(s => ({
+          label: s.range,
+          durasi: s.mins,
+          status: (s.excluded ? 'Impak dikecualikan' : statusLabelAhv(s.ahv) + formatFlagsMeta(s.flags)),
+          nilai: +s.ahv.toFixed(2)
+        }))
+      : (liveA8 > 0
+          ? (totalMins > 0
+              ? [{ label: 'Ringkasan Sesi Aktif', durasi: totalMins, status: statusLabelAhv(dailySummary.eqAhv) + formatFlagsMeta(dailyFlags), nilai: +dailySummary.eqAhv.toFixed(2) }]
+              : [{ label: 'Ringkasan A(8) Harian', durasi: 0, status: statusLabelA8(liveA8) + formatFlagsMeta(dailyFlags), nilai: +liveA8.toFixed(2) }])
+          : [{ label: 'Belum Ada Paparan', durasi: 0, status: 'Standby', nilai: 0 }]);
 
-    const dailyAvgExcelRow = {
-      label: 'Rata-rata Harian',
-      durasi: dailySummary.avgMins,
-      status: statusLabel(dailySummary.avgAhv),
-      nilai: +dailySummary.avgAhv.toFixed(2)
-    };
+    const showDailyRmsSummary = sessions.length > 0 || totalMins > 0 || liveA8 === 0;
+    const dailyAvgExcelRow = showDailyRmsSummary ? {
+      label: 'Ekuivalen Harian (RMS)',
+      durasi: totalMins,
+      status: statusLabelAhv(dailySummary.eqAhv),
+      nilai: +dailySummary.eqAhv.toFixed(2)
+    } : null;
 
     const weekly = weekDaysData.map(d => ({
       label: d.seqLabel,
       durasi: d.mins,
-      status: statusLabel(d.a8),
+      status: statusLabelA8(d.a8) + (d.hasData ? formatFlagsMeta(d.flags) : ''),
       nilai: +d.a8.toFixed(2)
     }));
 
     const weeklyAvgExcelRow = {
-      label: 'Rata-rata Mingguan',
+      label: 'Rata-rata Hari Aktif',
       durasi: weeklySummary.avgMins,
-      status: statusLabel(weeklySummary.avgA8),
+      status: statusLabelA8(weeklySummary.avgA8),
       nilai: +weeklySummary.avgA8.toFixed(2)
     };
 
     const monthly = monthWeeksData.map(w => ({
       label: w.spanText ? `${w.seqLabel} (${w.spanText})` : w.seqLabel,
       durasi: w.mins,
-      status: statusLabel(w.a8),
+      status: statusLabelA8(w.a8),
       nilai: +w.a8.toFixed(2)
     }));
 
     const monthlyAvgExcelRow = {
-      label: 'Rata-rata Bulanan',
+      label: 'Rata-rata Minggu Aktif',
       durasi: monthlySummary.avgMins,
-      status: statusLabel(monthlySummary.avgA8),
+      status: statusLabelA8(monthlySummary.avgA8),
       nilai: +monthlySummary.avgA8.toFixed(2)
     };
 
-    // Banner Judul Utama & Ringkasan
-    addRow([['LAPORAN AUDIT PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA', 1]], { ht: 28, mergeAcross: true });
-    addRow([[`Tanggal Data: ${activeDateStr} | Standar: Permenaker RI No. 5/2018 & ISO 5349-1 | Diunduh: ${formatIndoDate(today)} ${timeStr} WIB`, 7]], { ht: 21, mergeAcross: true });
+    // Banner Judul Utama & Ringkasan (Rekapitulasi Internal Indikatif)
+    addRow([['REKAPITULASI INTERNAL PAPARAN GETARAN TANGAN-LENGAN (HAVS) - GRIPTERA', 1]], { ht: 28, mergeAcross: true });
+    addRow([[`Tanggal Data: ${activeDateStr} | Acuan Indikatif: Permenaker RI No. 5/2018 & ISO 5349-1 (Bukan Uji Kepatuhan Resmi/ISO 8041) | Diunduh: ${formatIndoDate(today)} ${timeStr} WIB`, 7]], { ht: 22, mergeAcross: true });
     addRow([
       ['A(8) Kumulatif', 8],
-      [`${liveA8.toFixed(2)} m/s2 (NAB 5.0)`, 4],
+      [`${liveA8.toFixed(2)} m/s² (NAB 5.0)`, 4],
       ['Status Paparan', 8],
       [summaryStatusText, 4],
       ['Durasi: ' + totalMins + ' Mnt', 4]
@@ -1960,9 +2213,9 @@ async function exportExcelWithCharts() {
     addRow([], { ht: 14 });
 
     const tables = [
-      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s2)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s2)'],
-      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s2)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s2)'],
-      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s2)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata A(8) (m/s2)']
+      [addTable('1. CATATAN PAPARAN HARIAN', ['No', 'Rentang Waktu', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan ahv (m/s²)'], daily, dailyAvgExcelRow), daily, 'Grafik Paparan Harian', 'Paparan ahv (m/s²)', false],
+      [addTable('2. CATATAN PAPARAN MINGGUAN', ['No', 'Urutan Hari', 'Durasi (Menit)', 'Status Paparan', 'Nilai Paparan A(8) (m/s²)'], weekly, weeklyAvgExcelRow), weekly, 'Grafik Paparan Mingguan', 'Paparan A(8) (m/s²)', true],
+      [addTable('3. CATATAN PAPARAN BULANAN', ['No', 'Periode Minggu', 'Rata-rata Durasi (Menit)', 'Status Paparan', 'Rata-rata Paparan A(8) (m/s²)'], monthly, monthlyAvgExcelRow), monthly, 'Grafik Paparan Bulanan', 'Rata-rata A(8) (m/s²)', true]
     ];
 
     // Sediakan baris eksplisit berjarak 18pt untuk area 3 grafik compact (Kolom A-D)
@@ -2043,12 +2296,12 @@ async function exportExcelWithCharts() {
     }).join('');
     zip.file('xl/drawings/drawing1.xml', `${HEAD}<xdr:wsDr xmlns:xdr="${NS}drawingml/2006/spreadsheetDrawing" xmlns:a="${NS}drawingml/2006/main" xmlns:r="${REL}">${anchors}</xdr:wsDr>`);
     zip.file('xl/drawings/_rels/drawing1.xml.rels', rels([1, 2, 3].map(n => ['chart', `../charts/chart${n}.xml`])));
-    tables.forEach(([start, data, title, series], i) => zip.file(`xl/charts/chart${i + 1}.xml`, lineChartXml(title, series, start, data, (i + 1) * 1000 + 1)));
+    tables.forEach(([start, data, title, series, isA8], i) => zip.file(`xl/charts/chart${i + 1}.xml`, lineChartXml(title, series, start, data, (i + 1) * 1000 + 1, isA8)));
 
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Laporan_Audit_HAVS_GRIPTERA_${selectedDateKey}.xlsx`;
+    a.download = `Rekap_Internal_HAVS_GRIPTERA_${selectedDateKey}.xlsx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2060,6 +2313,12 @@ async function exportExcelWithCharts() {
     labels.forEach(l => l.textContent = idle);
   }
 }
+
+window.addEventListener('hashchange', () => {
+  q = readUrlParams();
+  const nextKey = ingestIncomingPayload(q);
+  loadDateData(nextKey);
+});
 
 loadDateData(selectedDateKey);
 </script>
